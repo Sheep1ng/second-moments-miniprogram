@@ -16,7 +16,10 @@ from .models import Session as AuthSession
 bearer_scheme = HTTPBearer(
     auto_error=False,
     bearerFormat="opaque",
-    description="登录接口返回的 Token，格式为 Authorization: Bearer <token>。",
+    description=(
+        "粘贴登录或注册响应中的 token 本身，不要添加 Bearer 前缀，也不要使用 "
+        "registrationToken。Authorize 后请求会自动发送 Authorization: Bearer <token>。"
+    ),
 )
 
 
@@ -26,6 +29,13 @@ def create_token() -> str:
 
 def token_digest(token: str) -> str:
     return hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+
+def normalize_bearer_value(value: str) -> str:
+    token = value.strip()
+    if token.lower().startswith("bearer "):
+        return token[7:].strip()
+    return token
 
 
 def get_current_session(
@@ -38,10 +48,11 @@ def get_current_session(
     if credentials is None or credentials.scheme.lower() != "bearer":
         raise APIError(401, "UNAUTHORIZED", "请先登录")
 
+    raw_token = normalize_bearer_value(credentials.credentials)
     auth_session = db.scalar(
         select(AuthSession)
         .options(joinedload(AuthSession.user))
-        .where(AuthSession.token_hash == token_digest(credentials.credentials))
+        .where(AuthSession.token_hash == token_digest(raw_token))
     )
     if auth_session is None:
         raise APIError(401, "INVALID_TOKEN", "登录状态已失效，请重新登录")
