@@ -213,6 +213,26 @@ function getCurrentUser() {
   })
 }
 
+function getPosts() {
+  return request({
+    path: '/api/posts'
+  })
+}
+
+function createPost({ content }) {
+  return request({
+    path: '/api/posts',
+    method: 'POST',
+    data: { content }
+  })
+}
+
+function getPostDetail(postId) {
+  return request({
+    path: `/api/posts/${postId}`
+  })
+}
+
 function getErrorMessage(error) {
   if (error && error.message) {
     return error.message
@@ -228,5 +248,8 @@ module.exports = {
   register,
   logout,
   getCurrentUser,
+  getPosts,
+  createPost,
+  getPostDetail,
   getErrorMessage
 }

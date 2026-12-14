@@ -1,34 +1,62 @@
-<view class="page-shell">
+<view class="page-shell detail-shell">
   <view wx:if="{{authStatus === 'checking'}}" class="guard-card">
     <view class="guard-spinner"></view>
     <text class="guard-title">正在确认登录状态</text>
-    <text class="guard-message">请稍候，正在读取帖子访问权限。</text>
+    <text class="guard-message">请稍候，正在读取共享帖子。</text>
   </view>
 
   <view wx:elif="{{authStatus === 'error'}}" class="guard-card">
     <text class="guard-kicker">Connection interrupted</text>
-    <text class="guard-title">暂时无法查看详情</text>
+    <text class="guard-title">暂时无法查看帖子</text>
     <text class="guard-message">{{authError}}</text>
     <button class="guard-button" bindtap="onRetryAuth">重新验证</button>
   </view>
 
   <block wx:else>
-    <view class="page-topbar">
-      <view>
-        <text class="page-kicker">Community · Detail</text>
-        <text class="page-title">{{pageTitle}}</text>
+    <view class="detail-nav">
+      <view class="detail-back" hover-class="detail-back-hover" bindtap="onBackToFeed">
+        <text class="detail-back-arrow">‹</text>
+        <text>返回首页</text>
       </view>
-      <view class="user-chip">
-        <image class="user-avatar" src="{{defaultAvatar}}" mode="aspectFill"></image>
-        <text>{{currentUser.nickname}}</text>
-      </view>
+      <text class="detail-kicker">Community · Post</text>
     </view>
 
-    <view class="page-card">
-      <text class="page-description">这里将展示帖子完整正文、全部图片、作者信息与共享评论。</text>
-      <view class="status-row">
-        <view class="status-dot"></view>
-        <text>登录状态已确认，等待接入帖子详情接口</text>
+    <view wx:if="{{isLoadingPost}}" class="detail-loading-card">
+      <view class="detail-loading-line detail-loading-short"></view>
+      <view class="detail-loading-line"></view>
+      <view class="detail-loading-line"></view>
+      <view class="detail-loading-line detail-loading-medium"></view>
+    </view>
+
+    <view wx:elif="{{isNotFound}}" class="detail-state-card">
+      <text class="detail-state-title">帖子已删除</text>
+      <text class="detail-state-message">这篇帖子可能已被作者删除，回首页看看新的分享吧。</text>
+      <button class="detail-state-button" bindtap="onBackToFeed">返回首页</button>
+    </view>
+
+    <view wx:elif="{{postError}}" class="detail-state-card">
+      <text class="detail-state-title">帖子暂时没有加载出来</text>
+      <text class="detail-state-message">{{postError}}</text>
+      <button class="detail-state-button" bindtap="onRetryPost">重新加载</button>
+    </view>
+
+    <view wx:elif="{{post}}" class="detail-card">
+      <view class="detail-author">
+        <image class="detail-avatar" src="{{post.authorAvatar}}" mode="aspectFill"></image>
+        <view class="detail-author-copy">
+          <view class="detail-name-row">
+            <text class="detail-nickname">{{post.author.nickname}}</text>
+            <text wx:if="{{post.isOwner}}" class="owner-badge">我的帖子</text>
+          </view>
+          <text class="detail-time">{{post.displayTime}}</text>
+        </view>
+      </view>
+
+      <text class="detail-content">{{post.content}}</text>
+
+      <view class="detail-meta">
+        <text>共享帖子 #{{post.id}}</text>
+        <text>{{post.commentCount}} 条回复</text>
       </view>
     </view>
   </block>

@@ -65,6 +65,43 @@ class LogoutResponse(BaseModel):
     success: bool = True
 
 
+class PostAuthorResponse(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    id: int
+    nickname: str
+    avatar_url: str = Field(alias="avatarUrl")
+
+
+class PostImageResponse(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    id: int
+    url: str
+    width: int
+    height: int
+    sort_order: int = Field(alias="sortOrder")
+
+
+class PostResponse(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    id: int
+    author_id: int = Field(alias="authorId")
+    author: PostAuthorResponse
+    content: str
+    images: list[PostImageResponse]
+    created_at: int = Field(alias="createdAt")
+    comment_count: int = Field(alias="commentCount")
+
+
+class PostCreateRequest(BaseModel):
+    content: str = Field(
+        default="",
+        description="文字帖子正文；去除首尾空白后不能为空。",
+    )
+
+
 class ErrorDetail(BaseModel):
     code: str
     message: str

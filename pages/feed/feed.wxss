@@ -1,1 +1,349 @@
-/* Feed page styles are inherited from app.wxss. */
+.feed-shell {
+  padding-bottom: calc(180rpx + env(safe-area-inset-bottom));
+}
+
+.user-chip-hover {
+  background: rgba(255, 255, 255, 0.96);
+  transform: translateY(2rpx);
+}
+
+.feed-heading {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  margin: 12rpx 4rpx 24rpx;
+}
+
+.feed-heading-title {
+  display: block;
+  color: #39342e;
+  font-size: 30rpx;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.feed-heading-note {
+  display: block;
+  margin-top: 6rpx;
+  color: #9b9085;
+  font-size: 21rpx;
+}
+
+.feed-count {
+  color: #8c7d6e;
+  font-size: 22rpx;
+}
+
+.feed-columns {
+  display: flex;
+  align-items: flex-start;
+  gap: 20rpx;
+}
+
+.feed-column {
+  width: 0;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 20rpx;
+}
+
+.post-card {
+  width: 100%;
+  min-height: 330rpx;
+  padding: 24rpx 22rpx 22rpx;
+  border: 1rpx solid rgba(74, 59, 43, 0.09);
+  border-radius: 24rpx;
+  box-sizing: border-box;
+  background: rgba(255, 255, 255, 0.93);
+  box-shadow: 0 14rpx 34rpx rgba(71, 54, 37, 0.075);
+  overflow: hidden;
+  transition: transform 0.16s ease, box-shadow 0.16s ease;
+}
+
+.post-card-offset {
+  margin-top: 82rpx;
+}
+
+.post-card-hover {
+  transform: translateY(3rpx);
+  box-shadow: 0 8rpx 20rpx rgba(71, 54, 37, 0.08);
+}
+
+.post-author {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.post-avatar {
+  width: 54rpx;
+  height: 54rpx;
+  flex: none;
+  border-radius: 50%;
+  background: #e8d7c3;
+}
+
+.post-author-copy {
+  min-width: 0;
+  margin-left: 12rpx;
+}
+
+.post-nickname {
+  display: block;
+  overflow: hidden;
+  color: #4d453d;
+  font-size: 23rpx;
+  font-weight: 600;
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.post-time {
+  display: block;
+  margin-top: 2rpx;
+  color: #aaa095;
+  font-size: 19rpx;
+  line-height: 1.35;
+}
+
+.post-preview-image {
+  width: calc(100% + 44rpx);
+  height: 220rpx;
+  margin: 20rpx -22rpx 0;
+  background: #eee5da;
+}
+
+.post-content {
+  display: -webkit-box;
+  margin-top: 22rpx;
+  overflow: hidden;
+  color: #39342e;
+  font-family: "STKaiti", "KaiTi", serif;
+  font-size: 28rpx;
+  line-height: 1.65;
+  white-space: pre-wrap;
+  word-break: break-word;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+}
+
+.post-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 22rpx;
+  padding-top: 18rpx;
+  border-top: 1rpx solid #f0ebe4;
+  color: #9b9085;
+  font-size: 19rpx;
+}
+
+.post-open {
+  color: #7f6954;
+  font-weight: 600;
+}
+
+.skeleton-card {
+  min-height: 260rpx;
+  padding: 26rpx 22rpx;
+  border-radius: 24rpx;
+  box-sizing: border-box;
+  background: rgba(255, 255, 255, 0.72);
+}
+
+.skeleton-card-tall {
+  min-height: 420rpx;
+}
+
+.skeleton-card-offset {
+  margin-top: 82rpx;
+}
+
+.skeleton-author {
+  display: flex;
+  align-items: center;
+  margin-bottom: 26rpx;
+}
+
+.skeleton-avatar {
+  width: 54rpx;
+  height: 54rpx;
+  flex: none;
+  border-radius: 50%;
+  background: #e9e0d5;
+}
+
+.skeleton-lines {
+  flex: 1;
+  margin-left: 12rpx;
+}
+
+.skeleton-line {
+  height: 22rpx;
+  margin-top: 18rpx;
+  border-radius: 12rpx;
+  background: linear-gradient(90deg, #eee7de 25%, #f8f4ee 50%, #eee7de 75%);
+  background-size: 200% 100%;
+  animation: skeleton-shimmer 1.4s ease-in-out infinite;
+}
+
+.skeleton-line-short {
+  width: 58%;
+  margin-top: 0;
+}
+
+.skeleton-line-medium {
+  width: 72%;
+}
+
+.skeleton-line-tiny {
+  width: 40%;
+  height: 16rpx;
+  margin-top: 10rpx;
+}
+
+@keyframes skeleton-shimmer {
+  from {
+    background-position: 200% 0;
+  }
+  to {
+    background-position: -200% 0;
+  }
+}
+
+.feed-state-card {
+  min-height: 440rpx;
+  padding: 60rpx 44rpx;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  border: 1rpx solid rgba(80, 63, 46, 0.1);
+  border-radius: 30rpx;
+  box-sizing: border-box;
+  background: rgba(255, 255, 255, 0.86);
+  text-align: center;
+}
+
+.feed-state-kicker {
+  margin-bottom: 18rpx;
+  color: #a37b55;
+  font-size: 19rpx;
+  font-weight: 600;
+  letter-spacing: 3rpx;
+  text-transform: uppercase;
+}
+
+.feed-state-title {
+  color: #38332d;
+  font-size: 32rpx;
+  font-weight: 700;
+}
+
+.feed-state-message {
+  margin-top: 14rpx;
+  color: #8d8277;
+  font-size: 24rpx;
+  line-height: 1.65;
+}
+
+.empty-orbit {
+  position: relative;
+  width: 94rpx;
+  height: 94rpx;
+  margin-bottom: 28rpx;
+  border: 2rpx solid #dbc7ad;
+  border-radius: 50%;
+}
+
+.empty-orbit::after {
+  content: "";
+  position: absolute;
+  top: 17rpx;
+  right: -15rpx;
+  width: 30rpx;
+  height: 30rpx;
+  border-radius: 50%;
+  background: #f3e7d7;
+}
+
+.empty-orbit-dot {
+  position: absolute;
+  top: 36rpx;
+  left: 36rpx;
+  width: 20rpx;
+  height: 20rpx;
+  border-radius: 50%;
+  background: #8b7258;
+}
+
+.empty-publish-button {
+  height: 80rpx;
+  margin-top: 32rpx;
+  padding: 0 38rpx;
+  border-radius: 18rpx;
+  background: #393128;
+  color: #fffaf2;
+  font-size: 25rpx;
+  line-height: 80rpx;
+}
+
+.empty-publish-button::after {
+  border: 0;
+}
+
+.feed-inline-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 20rpx;
+  padding: 18rpx 22rpx;
+  border-radius: 16rpx;
+  background: rgba(177, 84, 65, 0.08);
+  color: #9b584b;
+  font-size: 22rpx;
+}
+
+.feed-inline-retry {
+  margin-left: 20rpx;
+  flex: none;
+  font-weight: 600;
+}
+
+.floating-publish {
+  position: fixed;
+  right: 34rpx;
+  bottom: calc(36rpx + env(safe-area-inset-bottom));
+  z-index: 20;
+  height: 92rpx;
+  padding: 0 32rpx;
+  display: flex;
+  align-items: center;
+  gap: 8rpx;
+  border: 1rpx solid rgba(255, 255, 255, 0.16);
+  border-radius: 999rpx;
+  background: #393128;
+  color: #fffaf2;
+  font-size: 27rpx;
+  font-weight: 600;
+  line-height: 92rpx;
+  box-shadow: 0 18rpx 42rpx rgba(57, 49, 40, 0.28);
+}
+
+.floating-publish::after {
+  border: 0;
+}
+
+.floating-publish-hover {
+  transform: translateY(3rpx);
+  background: #51473d;
+}
+
+.floating-plus {
+  font-size: 34rpx;
+  font-weight: 400;
+  line-height: 1;
+}

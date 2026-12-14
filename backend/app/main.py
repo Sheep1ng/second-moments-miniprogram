@@ -5,6 +5,7 @@ from fastapi import FastAPI
 
 from .database import init_db
 from .routers.auth import router as auth_router
+from .routers.posts import router as posts_router
 from .schemas import ErrorResponse, HealthResponse
 
 
@@ -18,13 +19,14 @@ app = FastAPI(
     title="Community API",
     description=(
         "Community mini program backend. "
-        "Use /docs to exercise phone login, nickname registration, and bearer sessions."
+        "Use /docs to exercise authentication and shared text posts."
     ),
-    version="0.2.0",
+    version="0.3.0",
     lifespan=lifespan,
 )
 
 app.include_router(auth_router)
+app.include_router(posts_router)
 
 
 @app.get(

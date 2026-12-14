@@ -6,5 +6,6 @@ module.exports = {
   sessionKey: 'community_session_v1',
   registrationKey: 'community_registration_v1',
   defaultAvatarPath: '/assets/icons/default-avatar.png',
-  maxNicknameLength: 16
+  maxNicknameLength: 16,
+  maxPostContentLength: 1000
 }

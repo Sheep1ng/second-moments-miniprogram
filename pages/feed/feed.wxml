@@ -1,8 +1,8 @@
-<view class="page-shell">
+<view class="page-shell feed-shell">
   <view wx:if="{{authStatus === 'checking'}}" class="guard-card">
     <view class="guard-spinner"></view>
     <text class="guard-title">正在确认登录状态</text>
-    <text class="guard-message">请稍候，正在读取你的社区账号。</text>
+    <text class="guard-message">请稍候，正在读取共享社区内容。</text>
   </view>
 
   <view wx:elif="{{authStatus === 'error'}}" class="guard-card">
@@ -18,18 +18,140 @@
         <text class="page-kicker">Community · Feed</text>
         <text class="page-title">{{pageTitle}}</text>
       </view>
-      <view class="user-chip">
+      <view class="user-chip" hover-class="user-chip-hover" bindtap="onOpenProfile">
         <image class="user-avatar" src="{{defaultAvatar}}" mode="aspectFill"></image>
         <text>{{currentUser.nickname}}</text>
       </view>
     </view>
 
-    <view class="page-card">
-      <text class="page-description">这里将展示共享社区帖子的双列瀑布流，并提供发帖与个人中心入口。</text>
-      <view class="status-row">
-        <view class="status-dot"></view>
-        <text>登录状态已确认，等待接入帖子接口</text>
+    <view class="feed-heading">
+      <view>
+        <text class="feed-heading-title">最新分享</text>
+        <text class="feed-heading-note">来自所有社区成员</text>
+      </view>
+      <text wx:if="{{hasLoadedPosts}}" class="feed-count">{{posts.length}} 篇</text>
+    </view>
+
+    <view wx:if="{{postsLoading && !hasLoadedPosts}}" class="feed-columns">
+      <view class="feed-column">
+        <view class="skeleton-card skeleton-card-tall">
+          <view class="skeleton-author">
+            <view class="skeleton-avatar"></view>
+            <view class="skeleton-lines">
+              <view class="skeleton-line skeleton-line-short"></view>
+              <view class="skeleton-line skeleton-line-tiny"></view>
+            </view>
+          </view>
+          <view class="skeleton-line"></view>
+          <view class="skeleton-line"></view>
+          <view class="skeleton-line skeleton-line-medium"></view>
+        </view>
+        <view class="skeleton-card">
+          <view class="skeleton-line"></view>
+          <view class="skeleton-line skeleton-line-medium"></view>
+        </view>
+      </view>
+      <view class="feed-column">
+        <view class="skeleton-card skeleton-card-offset">
+          <view class="skeleton-line"></view>
+          <view class="skeleton-line skeleton-line-medium"></view>
+        </view>
       </view>
     </view>
+
+    <view wx:elif="{{feedError && !hasLoadedPosts}}" class="feed-state-card">
+      <text class="feed-state-kicker">Feed unavailable</text>
+      <text class="feed-state-title">帖子暂时没有加载出来</text>
+      <text class="feed-state-message">{{feedError}}</text>
+      <button class="guard-button" bindtap="onRetryPosts">重新加载</button>
+    </view>
+
+    <view wx:elif="{{hasLoadedPosts && posts.length === 0}}" class="feed-state-card">
+      <view class="empty-orbit">
+        <view class="empty-orbit-dot"></view>
+      </view>
+      <text class="feed-state-title">这里还没有帖子</text>
+      <text class="feed-state-message">成为第一个分享此刻的人吧。</text>
+      <button class="empty-publish-button" bindtap="onOpenPublish">写下第一篇</button>
+    </view>
+
+    <block wx:else>
+      <view wx:if="{{feedError}}" class="feed-inline-error">
+        <text>{{feedError}}</text>
+        <text class="feed-inline-retry" bindtap="onRetryPosts">重试</text>
+      </view>
+
+      <view class="feed-columns">
+        <view class="feed-column">
+          <view
+            wx:for="{{leftPosts}}"
+            wx:key="id"
+            class="post-card"
+            data-id="{{item.id}}"
+            hover-class="post-card-hover"
+            bindtap="onOpenPost"
+          >
+            <view class="post-author">
+              <image class="post-avatar" src="{{item.authorAvatar}}" mode="aspectFill"></image>
+              <view class="post-author-copy">
+                <text class="post-nickname">{{item.author.nickname}}</text>
+                <text class="post-time">{{item.displayTime}}</text>
+              </view>
+            </view>
+            <image
+              wx:if="{{item.previewImageUrl}}"
+              class="post-preview-image"
+              src="{{item.previewImageUrl}}"
+              mode="aspectFill"
+            ></image>
+            <text class="post-content">{{item.content}}</text>
+            <view class="post-footer">
+              <text>{{item.commentCount}} 条回复</text>
+              <text class="post-open">查看</text>
+            </view>
+          </view>
+        </view>
+
+        <view class="feed-column">
+          <view
+            wx:for="{{rightPosts}}"
+            wx:key="id"
+            class="post-card {{index === 0 ? 'post-card-offset' : ''}}"
+            data-id="{{item.id}}"
+            hover-class="post-card-hover"
+            bindtap="onOpenPost"
+          >
+            <view class="post-author">
+              <image class="post-avatar" src="{{item.authorAvatar}}" mode="aspectFill"></image>
+              <view class="post-author-copy">
+                <text class="post-nickname">{{item.author.nickname}}</text>
+                <text class="post-time">{{item.displayTime}}</text>
+              </view>
+            </view>
+            <image
+              wx:if="{{item.previewImageUrl}}"
+              class="post-preview-image"
+              src="{{item.previewImageUrl}}"
+              mode="aspectFill"
+            ></image>
+            <text class="post-content">{{item.content}}</text>
+            <view class="post-footer">
+              <text>{{item.commentCount}} 条回复</text>
+              <text class="post-open">查看</text>
+            </view>
+          </view>
+        </view>
+      </view>
+    </block>
   </block>
+
+  <button
+    wx:if="{{authStatus === 'ready'}}"
+    class="floating-publish"
+    hover-class="floating-publish-hover"
+    bindtap="onOpenPublish"
+  >
+    <text class="floating-plus">＋</text>
+    <text>发布</text>
+  </button>
 </view>
