@@ -1,0 +1,12 @@
+<view class="page-shell">
+  <text class="page-kicker">Community · Profile</text>
+  <view class="page-card">
+    <image class="default-avatar" src="{{defaultAvatar}}" mode="aspectFill"></image>
+    <text class="page-title">{{pageTitle}}</text>
+    <text class="page-description">这里将展示当前账号、我的帖子、昵称修改和退出登录入口。</text>
+    <view class="status-row">
+      <view class="status-dot"></view>
+      <text>默认头像与页面路由已就绪</text>
+    </view>
+  </view>
+</view>

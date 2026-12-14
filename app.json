@@ -1,12 +1,17 @@
 {
   "pages": [
-    "pages/index/index",
-    "pages/logs/logs"
+    "pages/login/login",
+    "pages/nickname-setup/nickname-setup",
+    "pages/feed/feed",
+    "pages/publish/publish",
+    "pages/post-detail/post-detail",
+    "pages/profile/profile"
   ],
   "window": {
     "navigationBarTextStyle": "black",
-    "navigationBarTitleText": "Weixin",
-    "navigationBarBackgroundColor": "#ffffff"
+    "navigationBarTitleText": "图文社区",
+    "navigationBarBackgroundColor": "#f6f3ed",
+    "backgroundColor": "#f6f3ed"
   },
   "style": "v2",
   "componentFramework": "glass-easel",

@@ -1,0 +1,11 @@
+<view class="page-shell">
+  <text class="page-kicker">Community · Publish</text>
+  <view class="page-card">
+    <text class="page-title">{{pageTitle}}</text>
+    <text class="page-description">这里将支持纯文字、纯图片和图文帖子发布，并在提交后返回首页。</text>
+    <view class="status-row">
+      <view class="status-dot"></view>
+      <text>页面路由已就绪，等待接入上传与发帖接口</text>
+    </view>
+  </view>
+</view>

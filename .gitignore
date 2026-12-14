@@ -19,3 +19,14 @@ dist/
 .env
 .env.*
 !.env.example
+
+# Backend runtime files
+backend/.venv/
+backend/data/*.db
+backend/data/*.db-*
+backend/uploads/
+backend/__pycache__/
+backend/**/__pycache__/
+backend/.pytest_cache/
+backend/.mypy_cache/
+*.py[cod]

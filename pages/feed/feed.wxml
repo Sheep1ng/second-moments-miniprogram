@@ -1,0 +1,11 @@
+<view class="page-shell">
+  <text class="page-kicker">Community · Feed</text>
+  <view class="page-card">
+    <text class="page-title">{{pageTitle}}</text>
+    <text class="page-description">这里将展示共享社区帖子的双列瀑布流，并提供发帖与个人中心入口。</text>
+    <view class="status-row">
+      <view class="status-dot"></view>
+      <text>页面路由已就绪，等待接入帖子接口</text>
+    </view>
+  </view>
+</view>

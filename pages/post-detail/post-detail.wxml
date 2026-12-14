@@ -1,0 +1,11 @@
+<view class="page-shell">
+  <text class="page-kicker">Community · Detail</text>
+  <view class="page-card">
+    <text class="page-title">{{pageTitle}}</text>
+    <text class="page-description">这里将展示帖子完整正文、全部图片、作者信息与共享评论。</text>
+    <view class="status-row">
+      <view class="status-dot"></view>
+      <text>页面路由已就绪，等待接入帖子详情接口</text>
+    </view>
+  </view>
+</view>

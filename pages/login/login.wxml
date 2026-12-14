@@ -1,0 +1,11 @@
+<view class="page-shell">
+  <text class="page-kicker">Community · Login</text>
+  <view class="page-card">
+    <text class="page-title">{{pageTitle}}</text>
+    <text class="page-description">输入手机号后，已有账号直接进入首页，新手机号将前往昵称设置页。</text>
+    <view class="status-row">
+      <view class="status-dot"></view>
+      <text>页面路由已就绪，等待接入登录接口</text>
+    </view>
+  </view>
+</view>
