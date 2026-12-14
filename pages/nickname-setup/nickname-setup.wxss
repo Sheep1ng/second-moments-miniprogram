@@ -1,1 +1,198 @@
-/* Nickname setup page styles are inherited from app.wxss. */
+.onboarding-shell {
+  min-height: 100vh;
+  padding: 72rpx 38rpx 60rpx;
+  box-sizing: border-box;
+  background:
+    radial-gradient(circle at 93% 6%, rgba(214, 177, 127, 0.25), transparent 32%),
+    linear-gradient(180deg, #fcfaf5 0%, #f2ece3 100%);
+}
+
+.onboarding-heading {
+  margin-bottom: 42rpx;
+}
+
+.onboarding-kicker {
+  display: block;
+  margin-bottom: 18rpx;
+  color: #a37b55;
+  font-size: 20rpx;
+  font-weight: 600;
+  letter-spacing: 3rpx;
+}
+
+.onboarding-title {
+  display: block;
+  font-family: "STKaiti", "KaiTi", serif;
+  font-size: 52rpx;
+  font-weight: 700;
+  letter-spacing: 2rpx;
+  line-height: 1.25;
+}
+
+.onboarding-description {
+  display: block;
+  margin-top: 16rpx;
+  color: #7e7368;
+  font-size: 26rpx;
+  line-height: 1.7;
+}
+
+.onboarding-card {
+  padding: 50rpx 38rpx 38rpx;
+  border: 1rpx solid rgba(71, 57, 43, 0.1);
+  border-radius: 34rpx;
+  background: rgba(255, 255, 255, 0.91);
+  box-shadow: 0 28rpx 70rpx rgba(64, 49, 34, 0.1);
+}
+
+.avatar-frame {
+  position: relative;
+  width: 166rpx;
+  height: 166rpx;
+  margin: 0 auto 28rpx;
+}
+
+.avatar-image {
+  width: 166rpx;
+  height: 166rpx;
+  border: 5rpx solid #fff;
+  border-radius: 50%;
+  box-sizing: border-box;
+  background: #e7d8c5;
+  box-shadow: 0 16rpx 34rpx rgba(76, 58, 40, 0.14);
+}
+
+.avatar-badge {
+  position: absolute;
+  right: -22rpx;
+  bottom: -4rpx;
+  padding: 8rpx 15rpx;
+  border: 2rpx solid #fff;
+  border-radius: 18rpx;
+  background: #8c7359;
+  color: #fff;
+  font-size: 18rpx;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.phone-note {
+  display: block;
+  margin-bottom: 42rpx;
+  color: #766a5e;
+  font-size: 24rpx;
+  text-align: center;
+}
+
+.field-label {
+  display: block;
+  margin-bottom: 14rpx;
+  color: #554b42;
+  font-size: 24rpx;
+  font-weight: 600;
+}
+
+.nickname-input-row {
+  display: flex;
+  align-items: center;
+  height: 104rpx;
+  padding: 0 24rpx 0 28rpx;
+  border: 2rpx solid #dfd6ca;
+  border-radius: 20rpx;
+  background: #fbf9f5;
+  box-sizing: border-box;
+}
+
+.nickname-input {
+  min-width: 0;
+  height: 100rpx;
+  flex: 1;
+  color: #2f2b26;
+  font-size: 32rpx;
+}
+
+.nickname-counter {
+  margin-left: 18rpx;
+  color: #a4998f;
+  font-size: 22rpx;
+}
+
+.field-placeholder {
+  color: #b2a79c;
+  font-size: 28rpx;
+}
+
+.form-error {
+  display: flex;
+  align-items: flex-start;
+  gap: 12rpx;
+  margin-top: 20rpx;
+  color: #a54838;
+  font-size: 24rpx;
+  line-height: 1.55;
+}
+
+.error-dot {
+  width: 10rpx;
+  height: 10rpx;
+  margin-top: 12rpx;
+  flex: none;
+  border-radius: 50%;
+  background: #c76552;
+}
+
+.primary-button {
+  height: 96rpx;
+  margin-top: 34rpx;
+  padding: 0;
+  border-radius: 20rpx;
+  background: #393128;
+  color: #fffaf2;
+  font-size: 30rpx;
+  font-weight: 600;
+  line-height: 96rpx;
+  letter-spacing: 2rpx;
+}
+
+.primary-button::after,
+.change-phone-button::after {
+  border: 0;
+}
+
+.primary-button-hover {
+  background: #51473d;
+}
+
+.primary-button[disabled] {
+  background: #8e8377;
+  color: rgba(255, 255, 255, 0.82);
+}
+
+.change-phone-button {
+  height: 76rpx;
+  margin-top: 16rpx;
+  padding: 0;
+  background: transparent;
+  color: #806b57;
+  font-size: 25rpx;
+  line-height: 76rpx;
+}
+
+.nickname-hint {
+  display: flex;
+  gap: 16rpx;
+  margin-top: 24rpx;
+  padding-top: 24rpx;
+  border-top: 1rpx solid #eee7de;
+  color: #93877b;
+  font-size: 22rpx;
+  line-height: 1.65;
+}
+
+.hint-line {
+  width: 4rpx;
+  min-height: 54rpx;
+  flex: none;
+  border-radius: 4rpx;
+  background: #cbb392;
+}

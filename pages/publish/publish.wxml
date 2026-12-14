@@ -1,11 +1,35 @@
 <view class="page-shell">
-  <text class="page-kicker">Community · Publish</text>
-  <view class="page-card">
-    <text class="page-title">{{pageTitle}}</text>
-    <text class="page-description">这里将支持纯文字、纯图片和图文帖子发布，并在提交后返回首页。</text>
-    <view class="status-row">
-      <view class="status-dot"></view>
-      <text>页面路由已就绪，等待接入上传与发帖接口</text>
-    </view>
+  <view wx:if="{{authStatus === 'checking'}}" class="guard-card">
+    <view class="guard-spinner"></view>
+    <text class="guard-title">正在确认登录状态</text>
+    <text class="guard-message">请稍候，验证通过后才能发布内容。</text>
   </view>
+
+  <view wx:elif="{{authStatus === 'error'}}" class="guard-card">
+    <text class="guard-kicker">Connection interrupted</text>
+    <text class="guard-title">暂时无法进入发布页</text>
+    <text class="guard-message">{{authError}}</text>
+    <button class="guard-button" bindtap="onRetryAuth">重新验证</button>
+  </view>
+
+  <block wx:else>
+    <view class="page-topbar">
+      <view>
+        <text class="page-kicker">Community · Publish</text>
+        <text class="page-title">{{pageTitle}}</text>
+      </view>
+      <view class="user-chip">
+        <image class="user-avatar" src="{{defaultAvatar}}" mode="aspectFill"></image>
+        <text>{{currentUser.nickname}}</text>
+      </view>
+    </view>
+
+    <view class="page-card">
+      <text class="page-description">这里将支持纯文字、纯图片和图文帖子发布，并在提交后返回首页。</text>
+      <view class="status-row">
+        <view class="status-dot"></view>
+        <text>登录状态已确认，等待接入上传与发帖接口</text>
+      </view>
+    </view>
+  </block>
 </view>

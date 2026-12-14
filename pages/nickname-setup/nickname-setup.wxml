@@ -1,12 +1,62 @@
-<view class="page-shell">
-  <text class="page-kicker">Community · Onboarding</text>
-  <view class="page-card">
-    <image class="default-avatar" src="{{defaultAvatar}}" mode="aspectFill"></image>
-    <text class="page-title">{{pageTitle}}</text>
-    <text class="page-description">新手机号完成唯一昵称设置后，才会创建社区账号并进入首页。</text>
-    <view class="status-row">
-      <view class="status-dot"></view>
-      <text>默认头像与页面路由已就绪</text>
+<view class="onboarding-shell">
+  <view class="onboarding-heading">
+    <text class="onboarding-kicker">Community · Onboarding</text>
+    <text class="onboarding-title">新朋友，留个名字</text>
+    <text class="onboarding-description">这个昵称会展示在你发布的帖子和回复中。</text>
+  </view>
+
+  <view class="onboarding-card">
+    <view class="avatar-frame">
+      <image class="avatar-image" src="{{defaultAvatar}}" mode="aspectFill"></image>
+      <view class="avatar-badge">默认头像</view>
+    </view>
+
+    <text wx:if="{{phoneMasked}}" class="phone-note">正在为 {{phoneMasked}} 创建账号</text>
+
+    <view class="nickname-field">
+      <text class="field-label">昵称</text>
+      <view class="nickname-input-row">
+        <input
+          class="nickname-input"
+          type="text"
+          value="{{nickname}}"
+          placeholder="给自己取个昵称"
+          placeholder-class="field-placeholder"
+          confirm-type="done"
+          disabled="{{isSubmitting}}"
+          bindinput="onNicknameInput"
+          bindconfirm="onRegisterTap"
+        />
+        <text class="nickname-counter">{{nicknameLength}}/{{maxNicknameLength}}</text>
+      </view>
+    </view>
+
+    <view wx:if="{{errorMessage}}" class="form-error">
+      <view class="error-dot"></view>
+      <text>{{errorMessage}}</text>
+    </view>
+
+    <button
+      class="primary-button"
+      loading="{{isSubmitting}}"
+      disabled="{{isSubmitting}}"
+      hover-class="primary-button-hover"
+      bindtap="onRegisterTap"
+    >
+      {{isSubmitting ? '正在创建账号' : '完成注册'}}
+    </button>
+
+    <button
+      class="change-phone-button"
+      disabled="{{isSubmitting}}"
+      bindtap="onChangePhone"
+    >
+      换一个手机号
+    </button>
+
+    <view class="nickname-hint">
+      <view class="hint-line"></view>
+      <text>昵称全站唯一，注册后可在“我的”页面修改。头像统一使用默认样式，暂不支持更换。</text>
     </view>
   </view>
 </view>

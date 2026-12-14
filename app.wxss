@@ -85,3 +85,116 @@ page {
   background: #e8d7c3;
   box-shadow: 0 12rpx 30rpx rgba(76, 58, 40, 0.12);
 }
+
+.page-topbar {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 24rpx;
+  margin-bottom: 32rpx;
+}
+
+.page-topbar .page-kicker {
+  margin-bottom: 10rpx;
+}
+
+.page-topbar .page-title {
+  margin-bottom: 0;
+  font-size: 42rpx;
+}
+
+.user-chip {
+  max-width: 250rpx;
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+  padding: 10rpx 18rpx 10rpx 10rpx;
+  border: 1rpx solid rgba(80, 63, 46, 0.1);
+  border-radius: 999rpx;
+  background: rgba(255, 255, 255, 0.76);
+  box-sizing: border-box;
+  color: #665a4f;
+  font-size: 23rpx;
+}
+
+.user-chip text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.user-avatar {
+  width: 48rpx;
+  height: 48rpx;
+  flex: none;
+  border-radius: 50%;
+  background: #e8d7c3;
+}
+
+.guard-card {
+  min-height: 390rpx;
+  padding: 62rpx 44rpx;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  border: 1rpx solid rgba(80, 63, 46, 0.1);
+  border-radius: 30rpx;
+  box-sizing: border-box;
+  background: rgba(255, 255, 255, 0.88);
+  box-shadow: 0 18rpx 48rpx rgba(76, 58, 40, 0.08);
+  text-align: center;
+}
+
+.guard-spinner {
+  width: 48rpx;
+  height: 48rpx;
+  margin-bottom: 30rpx;
+  border: 5rpx solid #e3d8ca;
+  border-top-color: #8d6d4e;
+  border-radius: 50%;
+  animation: guard-spin 0.9s linear infinite;
+}
+
+.guard-kicker {
+  margin-bottom: 18rpx;
+  color: #a37b55;
+  font-size: 19rpx;
+  font-weight: 600;
+  letter-spacing: 3rpx;
+  text-transform: uppercase;
+}
+
+.guard-title {
+  color: #2f2b26;
+  font-size: 34rpx;
+  font-weight: 700;
+}
+
+.guard-message {
+  margin-top: 16rpx;
+  color: #84786c;
+  font-size: 25rpx;
+  line-height: 1.65;
+}
+
+.guard-button {
+  height: 76rpx;
+  margin-top: 34rpx;
+  padding: 0 42rpx;
+  border-radius: 18rpx;
+  background: #393128;
+  color: #fffaf2;
+  font-size: 25rpx;
+  line-height: 76rpx;
+}
+
+.guard-button::after {
+  border: 0;
+}
+
+@keyframes guard-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
