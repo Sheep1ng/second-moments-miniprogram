@@ -1,16 +1,30 @@
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
-from pydantic import BaseModel
+
+from .database import init_db
+from .routers.auth import router as auth_router
+from .schemas import ErrorResponse, HealthResponse
 
 
-class HealthResponse(BaseModel):
-    status: str
+@asynccontextmanager
+async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+    init_db()
+    yield
 
 
 app = FastAPI(
     title="Community API",
-    description="Backend service for the community mini program.",
-    version="0.1.0",
+    description=(
+        "Community mini program backend. "
+        "Use /docs to exercise phone login, nickname registration, and bearer sessions."
+    ),
+    version="0.2.0",
+    lifespan=lifespan,
 )
+
+app.include_router(auth_router)
 
 
 @app.get(
@@ -18,6 +32,7 @@ app = FastAPI(
     response_model=HealthResponse,
     tags=["system"],
     summary="Check service health",
+    responses={500: {"model": ErrorResponse}},
 )
 async def health_check() -> HealthResponse:
     return HealthResponse(status="ok")

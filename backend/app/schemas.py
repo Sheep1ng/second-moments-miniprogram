@@ -1,0 +1,78 @@
+from __future__ import annotations
+
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field
+
+
+class LoginRequest(BaseModel):
+    phone: str = Field(
+        description="演示账号标识，只检查去除首尾空格后是否为空。",
+        examples=["13800000001"],
+    )
+
+
+class UserResponse(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    id: int
+    phone_masked: str = Field(alias="phoneMasked")
+    nickname: str
+    avatar_url: str = Field(alias="avatarUrl")
+    created_at: int = Field(alias="createdAt")
+
+
+class LoginResponse(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    mode: Literal["login", "registration"] = Field(
+        description="login 表示已有账号；registration 表示需要先设置昵称。",
+    )
+    phone_masked: str = Field(alias="phoneMasked")
+    token: str | None = Field(
+        default=None,
+        description="已有手机号登录成功时返回。",
+    )
+    registration_token: str | None = Field(
+        default=None,
+        alias="registrationToken",
+        description="新手机号的短效注册凭证。",
+    )
+    registration_expires_at: int | None = Field(
+        default=None,
+        alias="registrationExpiresAt",
+        description="注册凭证过期时间，毫秒时间戳。",
+    )
+    user: UserResponse | None = None
+
+
+class RegisterRequest(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    registration_token: str = Field(alias="registrationToken")
+    nickname: str = Field(
+        description="去除首尾空格后为 1～16 个字符，全站唯一。",
+        examples=["小林"],
+    )
+
+
+class RegisterResponse(BaseModel):
+    token: str
+    user: UserResponse
+
+
+class LogoutResponse(BaseModel):
+    success: bool = True
+
+
+class ErrorDetail(BaseModel):
+    code: str
+    message: str
+
+
+class ErrorResponse(BaseModel):
+    detail: ErrorDetail
+
+
+class HealthResponse(BaseModel):
+    status: str
