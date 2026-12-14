@@ -111,7 +111,6 @@
 
 .post-preview-image {
   width: calc(100% + 44rpx);
-  height: 220rpx;
   margin: 20rpx -22rpx 0;
   background: #eee5da;
 }

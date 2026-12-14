@@ -2,10 +2,13 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
+from fastapi.staticfiles import StaticFiles
 
 from .database import init_db
 from .routers.auth import router as auth_router
 from .routers.posts import router as posts_router
+from .routers.uploads import UPLOAD_DIR
+from .routers.uploads import router as uploads_router
 from .schemas import ErrorResponse, HealthResponse
 
 
@@ -19,14 +22,16 @@ app = FastAPI(
     title="Community API",
     description=(
         "Community mini program backend. "
-        "Use /docs to exercise authentication and shared text posts."
+        "Use /docs to exercise authentication, image uploads and shared posts."
     ),
-    version="0.3.0",
+    version="0.4.0",
     lifespan=lifespan,
 )
 
 app.include_router(auth_router)
 app.include_router(posts_router)
+app.include_router(uploads_router)
+app.mount("/uploads", StaticFiles(directory=UPLOAD_DIR), name="uploads")
 
 
 @app.get(

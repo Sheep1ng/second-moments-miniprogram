@@ -7,5 +7,8 @@ module.exports = {
   registrationKey: 'community_registration_v1',
   defaultAvatarPath: '/assets/icons/default-avatar.png',
   maxNicknameLength: 16,
-  maxPostContentLength: 1000
+  maxPostContentLength: 1000,
+  maxPostImages: 3,
+  maxImageSizeBytes: 5 * 1024 * 1024,
+  uploadTimeout: 30000
 }

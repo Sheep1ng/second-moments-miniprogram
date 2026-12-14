@@ -8,7 +8,8 @@ from sqlalchemy.orm import Session as OrmSession, joinedload, selectinload
 
 from ..database import get_db
 from ..errors import APIError
-from ..models import Comment, Post, Session as AuthSession
+from ..image_files import InvalidImageError, inspect_image
+from ..models import Comment, Post, PostImage, Session as AuthSession
 from ..schemas import (
     ErrorResponse,
     PostAuthorResponse,
@@ -17,10 +18,12 @@ from ..schemas import (
     PostResponse,
 )
 from ..security import get_current_session
+from .uploads import resolve_uploaded_image
 
 router = APIRouter(prefix="/api/posts", tags=["posts"])
 
 MAX_POST_CONTENT_LENGTH = 1000
+MAX_POST_IMAGES = 3
 
 
 def serialize_post(post: Post, comment_count: int) -> PostResponse:
@@ -87,7 +90,7 @@ def get_post_row(
     response_model=list[PostResponse],
     summary="获取共享帖子列表",
     description=(
-        "返回所有登录用户共享的文字帖子，按发布时间从新到旧排列。"
+        "返回所有登录用户共享的图文帖子，按发布时间从新到旧排列。"
         "作者信息由服务端根据 users 表组装。"
     ),
     responses={
@@ -108,15 +111,16 @@ def list_posts(
     "",
     response_model=PostResponse,
     status_code=status.HTTP_201_CREATED,
-    summary="发布文字帖子",
+    summary="发布图文帖子",
     description=(
-        "正文去除首尾空白后不能为空，最多 1000 个字符。"
+        "正文去除首尾空白后最多 1000 个字符，最多附带 3 张已上传图片；"
+        "正文和图片至少要有一项。"
         "作者身份只从当前 Bearer Token 对应的用户中获取。"
     ),
     responses={
-        400: {"model": ErrorResponse, "description": "正文为空"},
+        400: {"model": ErrorResponse, "description": "正文和图片同时为空"},
         401: {"model": ErrorResponse, "description": "Token 无效或已注销"},
-        422: {"model": ErrorResponse, "description": "正文过长"},
+        422: {"model": ErrorResponse, "description": "正文、图片数量或图片信息不合法"},
     },
 )
 def create_post(
@@ -125,19 +129,63 @@ def create_post(
     db: Annotated[OrmSession, Depends(get_db)],
 ) -> PostResponse:
     content = payload.content.strip()
-    if not content:
-        raise APIError(400, "POST_CONTENT_REQUIRED", "请输入帖子正文")
+    if not content and not payload.images:
+        raise APIError(400, "POST_CONTENT_REQUIRED", "请输入正文或选择图片")
     if len(content) > MAX_POST_CONTENT_LENGTH:
         raise APIError(
             422,
             "POST_CONTENT_TOO_LONG",
             f"帖子正文不能超过 {MAX_POST_CONTENT_LENGTH} 个字符",
         )
+    if len(payload.images) > MAX_POST_IMAGES:
+        raise APIError(
+            422,
+            "POST_IMAGES_TOO_MANY",
+            f"每篇帖子最多添加 {MAX_POST_IMAGES} 张图片",
+        )
+
+    images: list[PostImage] = []
+    seen_urls: set[str] = set()
+    for sort_order, image in enumerate(payload.images):
+        if image.url in seen_urls:
+            raise APIError(422, "POST_IMAGE_DUPLICATED", "同一张图片不能重复添加")
+        seen_urls.add(image.url)
+
+        image_path = resolve_uploaded_image(image.url)
+        if image_path is None:
+            raise APIError(
+                422,
+                "POST_IMAGE_INVALID",
+                "帖子图片不存在，请重新上传",
+            )
+        try:
+            metadata = inspect_image(image_path.read_bytes())
+        except (InvalidImageError, OSError):
+            raise APIError(
+                422,
+                "POST_IMAGE_INVALID",
+                "帖子图片无法读取，请重新上传",
+            ) from None
+        if metadata.width != image.width or metadata.height != image.height:
+            raise APIError(
+                422,
+                "POST_IMAGE_METADATA_MISMATCH",
+                "图片宽高信息不一致，请重新上传",
+            )
+        images.append(
+            PostImage(
+                url=image.url,
+                width=metadata.width,
+                height=metadata.height,
+                sort_order=sort_order,
+            )
+        )
 
     post = Post(
         author_id=auth_session.user_id,
         author=auth_session.user,
         content=content,
+        images=images,
     )
     db.add(post)
     db.commit()

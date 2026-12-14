@@ -52,7 +52,20 @@
         </view>
       </view>
 
-      <text class="detail-content">{{post.content}}</text>
+      <text wx:if="{{post.content}}" class="detail-content">{{post.content}}</text>
+
+      <view wx:if="{{post.images.length}}" class="detail-images">
+        <image
+          wx:for="{{post.images}}"
+          wx:key="id"
+          class="detail-image"
+          style="height: {{item.previewHeight}}rpx;"
+          src="{{item.displayUrl}}"
+          mode="aspectFit"
+          data-index="{{index}}"
+          bindtap="onPreviewImage"
+        ></image>
+      </view>
 
       <view class="detail-meta">
         <text>共享帖子 #{{post.id}}</text>

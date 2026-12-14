@@ -26,7 +26,7 @@
 
     <view class="publish-intro">
       <text class="publish-intro-title">分享此刻的想法</text>
-      <text class="publish-intro-note">文字会同步到所有连接同一后端的设备。</text>
+      <text class="publish-intro-note">文字和图片会同步到所有连接同一后端的设备。</text>
     </view>
 
     <view class="composer-card">
@@ -43,10 +43,44 @@
       ></textarea>
 
       <view class="composer-meta">
-        <text class="composer-helper">纯文字帖子 · 支持换行</text>
+        <text class="composer-helper">正文和图片至少填写一项 · 支持换行</text>
         <text class="composer-counter {{contentLength >= maxPostContentLength ? 'composer-counter-limit' : ''}}">
           {{contentLength}}/{{maxPostContentLength}}
         </text>
+      </view>
+
+      <view class="composer-images">
+        <view
+          wx:for="{{images}}"
+          wx:key="id"
+          class="composer-image-tile"
+        >
+          <image
+            class="composer-image"
+            src="{{item.tempFilePath}}"
+            mode="aspectFill"
+            data-index="{{index}}"
+            bindtap="onPreviewImage"
+          ></image>
+          <button
+            class="composer-image-remove"
+            data-index="{{index}}"
+            catchtap="onDeleteImage"
+            aria-label="删除图片"
+          >×</button>
+        </view>
+
+        <button
+          wx:if="{{canChooseMore}}"
+          class="composer-add-image"
+          disabled="{{isSubmitting}}"
+          hover-class="composer-add-image-hover"
+          bindtap="onChooseImages"
+        >
+          <text class="composer-add-plus">＋</text>
+          <text class="composer-add-label">添加图片</text>
+          <text class="composer-add-count">{{imageCount}}/{{maxPostImages}}</text>
+        </button>
       </view>
     </view>
 
@@ -58,16 +92,16 @@
     <button
       class="publish-submit"
       loading="{{isSubmitting}}"
-      disabled="{{isSubmitting || !contentLength}}"
+      disabled="{{isSubmitting || !canSubmit}}"
       hover-class="publish-submit-hover"
       bindtap="onSubmit"
     >
-      {{isSubmitting ? '正在发布' : '发布到社区'}}
+      {{submitProgress || '发布到社区'}}
     </button>
 
     <view class="publish-hint">
       <view class="publish-hint-line"></view>
-      <text>图片发布将在后续阶段接入；本阶段发布内容会成为所有登录用户都能看到的共享帖子。</text>
+      <text>最多选择 {{maxPostImages}} 张图片，单张不超过 {{maxImageSizeMb}} MB；发布时会先上传图片，再创建共享帖子。</text>
     </view>
   </block>
 </view>

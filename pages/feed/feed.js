@@ -95,6 +95,13 @@ Page({
 
       const normalizedPosts = (Array.isArray(posts) ? posts : []).map(post => {
         const previewImage = post.images && post.images[0]
+        const naturalPreviewHeight = previewImage
+          ? Math.round(
+              320 *
+                (Number(previewImage.height) /
+                  Math.max(Number(previewImage.width), 1))
+            )
+          : 0
         return Object.assign({}, post, {
           displayTime: formatRelativeTime(post.createdAt),
           authorAvatar: api.resolveAssetUrl(
@@ -102,7 +109,10 @@ Page({
           ),
           previewImageUrl: previewImage
             ? api.resolveAssetUrl(previewImage.url)
-            : ''
+            : '',
+          previewImageHeight: previewImage
+            ? Math.min(340, Math.max(170, naturalPreviewHeight))
+            : 0
         })
       })
       const columns = splitIntoColumns(normalizedPosts)

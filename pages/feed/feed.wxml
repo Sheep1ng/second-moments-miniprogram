@@ -101,10 +101,11 @@
             <image
               wx:if="{{item.previewImageUrl}}"
               class="post-preview-image"
+              style="height: {{item.previewImageHeight}}rpx;"
               src="{{item.previewImageUrl}}"
               mode="aspectFill"
             ></image>
-            <text class="post-content">{{item.content}}</text>
+            <text wx:if="{{item.content}}" class="post-content">{{item.content}}</text>
             <view class="post-footer">
               <text>{{item.commentCount}} 条回复</text>
               <text class="post-open">查看</text>
@@ -131,10 +132,11 @@
             <image
               wx:if="{{item.previewImageUrl}}"
               class="post-preview-image"
+              style="height: {{item.previewImageHeight}}rpx;"
               src="{{item.previewImageUrl}}"
               mode="aspectFill"
             ></image>
-            <text class="post-content">{{item.content}}</text>
+            <text wx:if="{{item.content}}" class="post-content">{{item.content}}</text>
             <view class="post-footer">
               <text>{{item.commentCount}} 条回复</text>
               <text class="post-open">查看</text>

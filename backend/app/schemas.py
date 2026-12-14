@@ -95,11 +95,31 @@ class PostResponse(BaseModel):
     comment_count: int = Field(alias="commentCount")
 
 
+class PostImageCreateRequest(BaseModel):
+    url: str = Field(
+        min_length=1,
+        max_length=2048,
+        description="POST /api/uploads 返回的图片 URL。",
+    )
+    width: int = Field(gt=0)
+    height: int = Field(gt=0)
+
+
 class PostCreateRequest(BaseModel):
     content: str = Field(
         default="",
-        description="文字帖子正文；去除首尾空白后不能为空。",
+        description="帖子正文；正文和图片至少要有一项。",
     )
+    images: list[PostImageCreateRequest] = Field(
+        default_factory=list,
+        description="按展示顺序提交的上传图片，最多 3 张。",
+    )
+
+
+class UploadResponse(BaseModel):
+    url: str
+    width: int
+    height: int
 
 
 class ErrorDetail(BaseModel):

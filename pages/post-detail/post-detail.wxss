@@ -107,6 +107,19 @@
   word-break: break-word;
 }
 
+.detail-images {
+  display: flex;
+  flex-direction: column;
+  gap: 18rpx;
+  margin-top: 30rpx;
+}
+
+.detail-image {
+  width: 100%;
+  border-radius: 20rpx;
+  background: #eee5da;
+}
+
 .detail-meta {
   display: flex;
   align-items: center;

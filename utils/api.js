@@ -219,11 +219,100 @@ function getPosts() {
   })
 }
 
-function createPost({ content }) {
+function createPost({ content, images = [] }) {
   return request({
     path: '/api/posts',
     method: 'POST',
-    data: { content }
+    data: {
+      content,
+      images: images.map(image => ({
+        url: image.url,
+        width: image.width,
+        height: image.height
+      }))
+    }
+  })
+}
+
+function parseUploadResponse(data) {
+  if (typeof data !== 'string') {
+    return data
+  }
+  try {
+    return JSON.parse(data)
+  } catch (error) {
+    return null
+  }
+}
+
+function uploadImage(tempFilePath) {
+  const token = session.getToken()
+  if (!token) {
+    handleUnauthorized()
+    return Promise.reject(
+      createApiError({
+        statusCode: 401,
+        code: 'UNAUTHORIZED',
+        message: '请先登录'
+      })
+    )
+  }
+
+  return new Promise((resolve, reject) => {
+    wx.uploadFile({
+      url: buildUrl('/api/uploads'),
+      filePath: tempFilePath,
+      name: 'file',
+      header: {
+        Authorization: `Bearer ${token}`
+      },
+      timeout: config.uploadTimeout,
+      success(response) {
+        const statusCode = response.statusCode
+        const data = parseUploadResponse(response.data)
+        if (
+          statusCode >= 200 &&
+          statusCode < 300 &&
+          data &&
+          typeof data.url === 'string' &&
+          Number(data.width) > 0 &&
+          Number(data.height) > 0
+        ) {
+          resolve({
+            url: data.url,
+            width: Number(data.width),
+            height: Number(data.height)
+          })
+          return
+        }
+
+        const error = createApiError({
+          statusCode,
+          code: extractErrorCode(data),
+          message:
+            statusCode >= 200 && statusCode < 300
+              ? '图片上传响应格式不正确'
+              : extractErrorMessage(data, statusCode),
+          data
+        })
+        if (statusCode === 401) {
+          handleUnauthorized()
+        }
+        reject(error)
+      },
+      fail(error) {
+        const reason = error && error.errMsg ? error.errMsg : ''
+        const message = reason.includes('timeout')
+          ? '图片上传超时，请检查网络后重试'
+          : '图片上传失败，请检查网络和 API 地址'
+        reject(
+          createApiError({
+            message,
+            isNetworkError: true
+          })
+        )
+      }
+    })
   })
 }
 
@@ -250,6 +339,7 @@ module.exports = {
   getCurrentUser,
   getPosts,
   createPost,
+  uploadImage,
   getPostDetail,
   getErrorMessage
 }

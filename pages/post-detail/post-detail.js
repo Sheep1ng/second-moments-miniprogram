@@ -72,12 +72,24 @@ Page({
     })
     try {
       const post = await api.getPostDetail(this.data.postId)
+      const images = (Array.isArray(post.images) ? post.images : []).map(
+        image => {
+          const previewHeight = Math.round(
+            630 * (Number(image.height) / Math.max(Number(image.width), 1))
+          )
+          return Object.assign({}, image, {
+            displayUrl: api.resolveAssetUrl(image.url),
+            previewHeight: Math.min(900, Math.max(230, previewHeight))
+          })
+        }
+      )
       this.setData({
         post: Object.assign({}, post, {
           displayTime: formatRelativeTime(post.createdAt),
           authorAvatar: api.resolveAssetUrl(
             post.author && post.author.avatarUrl
           ),
+          images,
           isOwner:
             this.data.currentUser &&
             this.data.currentUser.id === post.authorId
@@ -103,6 +115,21 @@ Page({
 
   onRetryPost() {
     this.loadPost()
+  },
+
+  onPreviewImage(event) {
+    const index = Number(event.currentTarget.dataset.index)
+    if (!this.data.post || !Array.isArray(this.data.post.images)) {
+      return
+    }
+    const urls = this.data.post.images.map(image => image.displayUrl)
+    if (!Number.isInteger(index) || !urls[index]) {
+      return
+    }
+    wx.previewImage({
+      current: urls[index],
+      urls
+    })
   },
 
   onBackToFeed() {
