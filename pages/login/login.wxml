@@ -1,8 +1,8 @@
 <view class="login-shell">
   <view class="brand">
-    <view class="brand-mark">轻</view>
+    <view class="brand-mark">图</view>
     <view class="brand-copy">
-      <text class="brand-name">轻语</text>
+      <text class="brand-name">图文社区</text>
       <text class="brand-slogan">说说今天，听听别人。</text>
     </view>
   </view>
