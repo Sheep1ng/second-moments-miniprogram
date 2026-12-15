@@ -3,21 +3,6 @@ const session = require('../../utils/session')
 const config = require('../../config')
 const { formatRelativeTime } = require('../../utils/util')
 
-function splitIntoColumns(posts) {
-  const leftPosts = []
-  const rightPosts = []
-
-  posts.forEach((post, index) => {
-    if (index % 2 === 0) {
-      leftPosts.push(post)
-    } else {
-      rightPosts.push(post)
-    }
-  })
-
-  return { leftPosts, rightPosts }
-}
-
 Page({
   data: {
     pageTitle: '首页信息流',
@@ -26,8 +11,6 @@ Page({
     currentUser: null,
     defaultAvatar: config.defaultAvatarPath,
     posts: [],
-    leftPosts: [],
-    rightPosts: [],
     postsLoading: false,
     hasLoadedPosts: false,
     feedError: ''
@@ -115,12 +98,9 @@ Page({
             : 0
         })
       })
-      const columns = splitIntoColumns(normalizedPosts)
 
       this.setData({
         posts: normalizedPosts,
-        leftPosts: columns.leftPosts,
-        rightPosts: columns.rightPosts,
         hasLoadedPosts: true
       })
     } catch (error) {

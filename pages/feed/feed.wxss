@@ -34,19 +34,10 @@
   font-size: 22rpx;
 }
 
-.feed-columns {
-  display: flex;
-  align-items: flex-start;
-  gap: 20rpx;
-}
-
-.feed-column {
-  width: 0;
-  flex: 1;
-  min-width: 0;
+.feed-list {
   display: flex;
   flex-direction: column;
-  gap: 20rpx;
+  gap: 24rpx;
 }
 
 .post-card {
@@ -60,10 +51,6 @@
   box-shadow: 0 14rpx 34rpx rgba(71, 54, 37, 0.075);
   overflow: hidden;
   transition: transform 0.16s ease, box-shadow 0.16s ease;
-}
-
-.post-card-offset {
-  margin-top: 82rpx;
 }
 
 .post-card-hover {
@@ -155,10 +142,6 @@
 
 .skeleton-card-tall {
   min-height: 420rpx;
-}
-
-.skeleton-card-offset {
-  margin-top: 82rpx;
 }
 
 .skeleton-author {

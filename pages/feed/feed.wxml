@@ -32,30 +32,22 @@
       <text wx:if="{{hasLoadedPosts}}" class="feed-count">{{posts.length}} 篇</text>
     </view>
 
-    <view wx:if="{{postsLoading && !hasLoadedPosts}}" class="feed-columns">
-      <view class="feed-column">
-        <view class="skeleton-card skeleton-card-tall">
-          <view class="skeleton-author">
-            <view class="skeleton-avatar"></view>
-            <view class="skeleton-lines">
-              <view class="skeleton-line skeleton-line-short"></view>
-              <view class="skeleton-line skeleton-line-tiny"></view>
-            </view>
+    <view wx:if="{{postsLoading && !hasLoadedPosts}}" class="feed-list">
+      <view class="skeleton-card skeleton-card-tall">
+        <view class="skeleton-author">
+          <view class="skeleton-avatar"></view>
+          <view class="skeleton-lines">
+            <view class="skeleton-line skeleton-line-short"></view>
+            <view class="skeleton-line skeleton-line-tiny"></view>
           </view>
-          <view class="skeleton-line"></view>
-          <view class="skeleton-line"></view>
-          <view class="skeleton-line skeleton-line-medium"></view>
         </view>
-        <view class="skeleton-card">
-          <view class="skeleton-line"></view>
-          <view class="skeleton-line skeleton-line-medium"></view>
-        </view>
+        <view class="skeleton-line"></view>
+        <view class="skeleton-line"></view>
+        <view class="skeleton-line skeleton-line-medium"></view>
       </view>
-      <view class="feed-column">
-        <view class="skeleton-card skeleton-card-offset">
-          <view class="skeleton-line"></view>
-          <view class="skeleton-line skeleton-line-medium"></view>
-        </view>
+      <view class="skeleton-card">
+        <view class="skeleton-line"></view>
+        <view class="skeleton-line skeleton-line-medium"></view>
       </view>
     </view>
 
@@ -81,66 +73,33 @@
         <text class="feed-inline-retry" bindtap="onRetryPosts">重试</text>
       </view>
 
-      <view class="feed-columns">
-        <view class="feed-column">
-          <view
-            wx:for="{{leftPosts}}"
-            wx:key="id"
-            class="post-card"
-            data-id="{{item.id}}"
-            hover-class="post-card-hover"
-            bindtap="onOpenPost"
-          >
-            <view class="post-author">
-              <image class="post-avatar" src="{{item.authorAvatar}}" mode="aspectFill"></image>
-              <view class="post-author-copy">
-                <text class="post-nickname">{{item.author.nickname}}</text>
-                <text class="post-time">{{item.displayTime}}</text>
-              </view>
-            </view>
-            <image
-              wx:if="{{item.previewImageUrl}}"
-              class="post-preview-image"
-              style="height: {{item.previewImageHeight}}rpx;"
-              src="{{item.previewImageUrl}}"
-              mode="aspectFill"
-            ></image>
-            <text wx:if="{{item.content}}" class="post-content">{{item.content}}</text>
-            <view class="post-footer">
-              <text>{{item.commentCount}} 条回复</text>
-              <text class="post-open">查看</text>
+      <view class="feed-list">
+        <view
+          wx:for="{{posts}}"
+          wx:key="id"
+          class="post-card"
+          data-id="{{item.id}}"
+          hover-class="post-card-hover"
+          bindtap="onOpenPost"
+        >
+          <view class="post-author">
+            <image class="post-avatar" src="{{item.authorAvatar}}" mode="aspectFill"></image>
+            <view class="post-author-copy">
+              <text class="post-nickname">{{item.author.nickname}}</text>
+              <text class="post-time">{{item.displayTime}}</text>
             </view>
           </view>
-        </view>
-
-        <view class="feed-column">
-          <view
-            wx:for="{{rightPosts}}"
-            wx:key="id"
-            class="post-card {{index === 0 ? 'post-card-offset' : ''}}"
-            data-id="{{item.id}}"
-            hover-class="post-card-hover"
-            bindtap="onOpenPost"
-          >
-            <view class="post-author">
-              <image class="post-avatar" src="{{item.authorAvatar}}" mode="aspectFill"></image>
-              <view class="post-author-copy">
-                <text class="post-nickname">{{item.author.nickname}}</text>
-                <text class="post-time">{{item.displayTime}}</text>
-              </view>
-            </view>
-            <image
-              wx:if="{{item.previewImageUrl}}"
-              class="post-preview-image"
-              style="height: {{item.previewImageHeight}}rpx;"
-              src="{{item.previewImageUrl}}"
-              mode="aspectFill"
-            ></image>
-            <text wx:if="{{item.content}}" class="post-content">{{item.content}}</text>
-            <view class="post-footer">
-              <text>{{item.commentCount}} 条回复</text>
-              <text class="post-open">查看</text>
-            </view>
+          <image
+            wx:if="{{item.previewImageUrl}}"
+            class="post-preview-image"
+            style="height: {{item.previewImageHeight}}rpx;"
+            src="{{item.previewImageUrl}}"
+            mode="aspectFill"
+          ></image>
+          <text wx:if="{{item.content}}" class="post-content">{{item.content}}</text>
+          <view class="post-footer">
+            <text>{{item.commentCount}} 条回复</text>
+            <text class="post-open">查看</text>
           </view>
         </view>
       </view>
