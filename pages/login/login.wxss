@@ -4,10 +4,7 @@
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
-  background:
-    radial-gradient(circle at 88% 10%, rgba(221, 165, 105, 0.28), transparent 31%),
-    radial-gradient(circle at 4% 86%, rgba(137, 158, 118, 0.17), transparent 32%),
-    linear-gradient(155deg, #fcfaf6 0%, #f4efe7 100%);
+  background: #F4F7FB;
 }
 
 .brand {
@@ -21,13 +18,13 @@
   width: 92rpx;
   height: 92rpx;
   border-radius: 28rpx 28rpx 28rpx 8rpx;
-  background: #393128;
-  color: #f9f4ec;
-  font-family: "STKaiti", "KaiTi", serif;
+  background: #3F73B8;
+  color: #FFFFFF;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   font-size: 46rpx;
   line-height: 92rpx;
   text-align: center;
-  box-shadow: 0 16rpx 34rpx rgba(57, 49, 40, 0.2);
+  box-shadow: 0 16rpx 34rpx rgba(63, 115, 184, 0.22);
 }
 
 .brand-copy {
@@ -36,6 +33,7 @@
 }
 
 .brand-name {
+  color: #263445;
   font-size: 38rpx;
   font-weight: 700;
   letter-spacing: 4rpx;
@@ -43,7 +41,7 @@
 
 .brand-slogan {
   margin-top: 7rpx;
-  color: #8b7c6e;
+  color: #748294;
   font-size: 23rpx;
   letter-spacing: 1rpx;
 }
@@ -51,16 +49,16 @@
 .login-card,
 .session-card {
   padding: 52rpx 40rpx 42rpx;
-  border: 1rpx solid rgba(71, 57, 43, 0.1);
+  border: 1rpx solid #E1E8F0;
   border-radius: 34rpx;
-  background: rgba(255, 255, 255, 0.9);
-  box-shadow: 0 28rpx 70rpx rgba(64, 49, 34, 0.1);
+  background: #FFFFFF;
+  box-shadow: 0 20rpx 52rpx rgba(38, 52, 69, 0.08);
 }
 
 .login-kicker {
   display: block;
   margin-bottom: 18rpx;
-  color: #a67c55;
+  color: #3F73B8;
   font-size: 20rpx;
   font-weight: 600;
   letter-spacing: 3rpx;
@@ -68,6 +66,7 @@
 
 .login-title {
   display: block;
+  color: #263445;
   font-size: 48rpx;
   font-weight: 700;
   line-height: 1.25;
@@ -76,7 +75,7 @@
 .login-description {
   display: block;
   margin-top: 16rpx;
-  color: #796e63;
+  color: #748294;
   font-size: 27rpx;
   line-height: 1.65;
 }
@@ -88,7 +87,7 @@
 .field-label {
   display: block;
   margin-bottom: 14rpx;
-  color: #554b42;
+  color: #263445;
   font-size: 24rpx;
   font-weight: 600;
 }
@@ -96,17 +95,17 @@
 .field-input {
   height: 104rpx;
   padding: 0 28rpx;
-  border: 2rpx solid #dfd6ca;
+  border: 2rpx solid #E1E8F0;
   border-radius: 20rpx;
   box-sizing: border-box;
-  background: #fbf9f5;
-  color: #2f2b26;
+  background: #F4F7FB;
+  color: #263445;
   font-size: 34rpx;
   letter-spacing: 2rpx;
 }
 
 .field-placeholder {
-  color: #b2a79c;
+  color: #748294;
   font-size: 28rpx;
   letter-spacing: 0;
 }
@@ -116,7 +115,7 @@
   align-items: flex-start;
   gap: 12rpx;
   margin-top: 20rpx;
-  color: #a54838;
+  color: #B84444;
   font-size: 24rpx;
   line-height: 1.55;
 }
@@ -127,7 +126,7 @@
   margin-top: 12rpx;
   flex: none;
   border-radius: 50%;
-  background: #c76552;
+  background: #B84444;
 }
 
 .primary-button {
@@ -135,8 +134,8 @@
   margin-top: 34rpx;
   padding: 0;
   border-radius: 20rpx;
-  background: #393128;
-  color: #fffaf2;
+  background: #3F73B8;
+  color: #FFFFFF;
   font-size: 30rpx;
   font-weight: 600;
   line-height: 96rpx;
@@ -148,18 +147,18 @@
 }
 
 .primary-button-hover {
-  background: #51473d;
+  background: #315F9F;
 }
 
 .primary-button[disabled] {
-  background: #8e8377;
-  color: rgba(255, 255, 255, 0.82);
+  background: #A8BADC;
+  color: rgba(255, 255, 255, 0.88);
 }
 
 .login-footnote {
   display: block;
   margin-top: 24rpx;
-  color: #9a8f84;
+  color: #748294;
   font-size: 22rpx;
   line-height: 1.65;
   text-align: center;
@@ -177,21 +176,22 @@
 .loading-ring {
   width: 54rpx;
   height: 54rpx;
-  border: 5rpx solid #e2d8cb;
-  border-top-color: #8d6d4e;
+  border: 5rpx solid #E1E8F0;
+  border-top-color: #3F73B8;
   border-radius: 50%;
   animation: session-spin 0.9s linear infinite;
 }
 
 .session-title {
   margin-top: 30rpx;
+  color: #263445;
   font-size: 30rpx;
   font-weight: 600;
 }
 
 .session-note {
   margin-top: 12rpx;
-  color: #8e847a;
+  color: #748294;
   font-size: 24rpx;
 }
 
@@ -199,7 +199,7 @@
   display: block;
   margin-top: auto;
   padding-top: 56rpx;
-  color: #aa9e91;
+  color: #748294;
   font-size: 18rpx;
   letter-spacing: 3rpx;
   text-align: center;

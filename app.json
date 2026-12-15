@@ -10,8 +10,8 @@
   "window": {
     "navigationBarTextStyle": "black",
     "navigationBarTitleText": "第二朋友圈",
-    "navigationBarBackgroundColor": "#f6f3ed",
-    "backgroundColor": "#f6f3ed"
+    "navigationBarBackgroundColor": "#F4F7FB",
+    "backgroundColor": "#F4F7FB"
   },
   "style": "v2",
   "componentFramework": "glass-easel",

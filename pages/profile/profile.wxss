@@ -24,8 +24,8 @@
   padding: 10rpx 18rpx;
   flex: none;
   border-radius: 999rpx;
-  background: #eee7de;
-  color: #7f6954;
+  background: #EAF2FC;
+  color: #3F73B8;
   font-size: 20rpx;
   font-weight: 600;
 }
@@ -35,32 +35,32 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  border: 1rpx solid rgba(80, 63, 46, 0.1);
+  border: 1rpx solid #E1E8F0;
   border-radius: 30rpx;
-  background: rgba(255, 255, 255, 0.92);
-  box-shadow: 0 18rpx 48rpx rgba(76, 58, 40, 0.08);
+  background: #FFFFFF;
+  box-shadow: 0 16rpx 40rpx rgba(38, 52, 69, 0.07);
   text-align: center;
 }
 
 .profile-avatar {
   width: 164rpx;
   height: 164rpx;
-  border: 5rpx solid #fff;
+  border: 5rpx solid #FFFFFF;
   border-radius: 50%;
   box-sizing: border-box;
-  background: #e8d7c3;
-  box-shadow: 0 14rpx 34rpx rgba(76, 58, 40, 0.14);
+  background: #EAF2FC;
+  box-shadow: 0 14rpx 34rpx rgba(63, 115, 184, 0.16);
 }
 
 .profile-avatar-note {
   margin-top: 14rpx;
-  color: #9b8e80;
+  color: #748294;
   font-size: 20rpx;
 }
 
 .profile-nickname {
   margin-top: 22rpx;
-  color: #2f2b26;
+  color: #263445;
   font-size: 40rpx;
   font-weight: 700;
   line-height: 1.3;
@@ -68,7 +68,7 @@
 
 .profile-phone {
   margin-top: 8rpx;
-  color: #84786c;
+  color: #748294;
   font-size: 24rpx;
 }
 
@@ -79,8 +79,8 @@
   display: flex;
   align-items: flex-start;
   gap: 12rpx;
-  border-top: 1rpx solid #eee8df;
-  color: #7c7064;
+  border-top: 1rpx solid #E1E8F0;
+  color: #748294;
   font-size: 22rpx;
   line-height: 1.6;
   text-align: left;
@@ -92,16 +92,16 @@
   margin-top: 13rpx;
   flex: none;
   border-radius: 50%;
-  background: #7c9b6c;
+  background: #6B9BD8;
 }
 
 .profile-section {
   margin-top: 24rpx;
   overflow: hidden;
-  border: 1rpx solid rgba(80, 63, 46, 0.1);
+  border: 1rpx solid #E1E8F0;
   border-radius: 26rpx;
-  background: rgba(255, 255, 255, 0.92);
-  box-shadow: 0 14rpx 36rpx rgba(76, 58, 40, 0.06);
+  background: #FFFFFF;
+  box-shadow: 0 12rpx 32rpx rgba(38, 52, 69, 0.06);
 }
 
 .profile-entry {
@@ -111,11 +111,11 @@
 }
 
 .profile-entry + .profile-entry {
-  border-top: 1rpx solid #eee8df;
+  border-top: 1rpx solid #E1E8F0;
 }
 
 .profile-entry-hover {
-  background: #faf6f0;
+  background: #F4F7FB;
 }
 
 .profile-entry-copy {
@@ -125,7 +125,7 @@
 
 .profile-entry-title {
   display: block;
-  color: #39342e;
+  color: #263445;
   font-size: 27rpx;
   font-weight: 600;
 }
@@ -133,14 +133,14 @@
 .profile-entry-note {
   display: block;
   margin-top: 8rpx;
-  color: #8b8075;
+  color: #748294;
   font-size: 22rpx;
   line-height: 1.6;
 }
 
 .profile-entry-arrow {
   margin-left: 20rpx;
-  color: #a3978b;
+  color: #748294;
   font-size: 42rpx;
   font-weight: 300;
   line-height: 1;
@@ -150,10 +150,10 @@
   height: 88rpx;
   margin-top: 28rpx;
   padding: 0;
-  border: 1rpx solid rgba(165, 72, 56, 0.22);
+  border: 1rpx solid rgba(184, 68, 68, 0.25);
   border-radius: 22rpx;
-  background: rgba(255, 255, 255, 0.88);
-  color: #a54838;
+  background: #FFFFFF;
+  color: #B84444;
   font-size: 27rpx;
   font-weight: 600;
   line-height: 88rpx;
@@ -164,7 +164,7 @@
 }
 
 .logout-button-hover {
-  background: rgba(165, 72, 56, 0.06);
+  background: rgba(184, 68, 68, 0.06);
 }
 
 .logout-button[disabled] {
