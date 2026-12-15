@@ -2,12 +2,12 @@
   <view wx:if="{{authStatus === 'checking'}}" class="guard-card">
     <view class="guard-spinner"></view>
     <text class="guard-title">正在确认登录状态</text>
-    <text class="guard-message">请稍候，正在读取共享帖子。</text>
+    <text class="guard-message">请稍候，正在读取我的朋友圈内容。</text>
   </view>
 
   <view wx:elif="{{authStatus === 'error'}}" class="guard-card">
     <text class="guard-kicker">Connection interrupted</text>
-    <text class="guard-title">暂时无法查看帖子</text>
+    <text class="guard-title">暂时无法查看这条朋友圈</text>
     <text class="guard-message">{{authError}}</text>
     <button class="guard-button" bindtap="onRetryAuth">重新验证</button>
   </view>
@@ -16,9 +16,9 @@
     <view class="detail-nav">
       <view class="detail-back" hover-class="detail-back-hover" bindtap="onBackToFeed">
         <text class="detail-back-arrow">‹</text>
-        <text>返回首页</text>
+        <text>返回朋友圈</text>
       </view>
-      <text class="detail-kicker">Community · Post</text>
+      <text class="detail-kicker">MY MOMENTS · DETAIL</text>
     </view>
 
     <view wx:if="{{isLoadingPost}}" class="detail-loading-card">
@@ -29,13 +29,13 @@
     </view>
 
     <view wx:elif="{{isNotFound}}" class="detail-state-card">
-      <text class="detail-state-title">帖子已删除</text>
-      <text class="detail-state-message">这篇帖子可能已被作者删除，回首页看看新的分享吧。</text>
-      <button class="detail-state-button" bindtap="onBackToFeed">返回首页</button>
+      <text class="detail-state-title">朋友圈不可查看</text>
+      <text class="detail-state-message">这条内容不存在，或不属于当前登录账号。</text>
+      <button class="detail-state-button" bindtap="onBackToFeed">返回朋友圈</button>
     </view>
 
     <view wx:elif="{{postError}}" class="detail-state-card">
-      <text class="detail-state-title">帖子暂时没有加载出来</text>
+      <text class="detail-state-title">朋友圈暂时没有加载出来</text>
       <text class="detail-state-message">{{postError}}</text>
       <button class="detail-state-button" bindtap="onRetryPost">重新加载</button>
     </view>
@@ -46,7 +46,7 @@
         <view class="detail-author-copy">
           <view class="detail-name-row">
             <text class="detail-nickname">{{post.author.nickname}}</text>
-            <text wx:if="{{post.isOwner}}" class="owner-badge">我的帖子</text>
+            <text wx:if="{{post.isOwner}}" class="owner-badge">仅自己可见</text>
           </view>
           <text class="detail-time">{{post.displayTime}}</text>
         </view>
@@ -68,8 +68,8 @@
       </view>
 
       <view class="detail-meta">
-        <text>共享帖子 #{{post.id}}</text>
-        <text>{{post.commentCount}} 条回复</text>
+        <text>我的朋友圈 #{{post.id}}</text>
+        <text>{{post.commentCount}} 条评论</text>
       </view>
     </view>
   </block>

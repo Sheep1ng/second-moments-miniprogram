@@ -2,12 +2,12 @@
   <view wx:if="{{authStatus === 'checking'}}" class="guard-card">
     <view class="guard-spinner"></view>
     <text class="guard-title">正在确认登录状态</text>
-    <text class="guard-message">请稍候，正在读取共享社区内容。</text>
+    <text class="guard-message">请稍候，正在读取我的朋友圈。</text>
   </view>
 
   <view wx:elif="{{authStatus === 'error'}}" class="guard-card">
     <text class="guard-kicker">Connection interrupted</text>
-    <text class="guard-title">暂时无法进入社区</text>
+    <text class="guard-title">暂时无法进入朋友圈</text>
     <text class="guard-message">{{authError}}</text>
     <button class="guard-button" bindtap="onRetryAuth">重新验证</button>
   </view>
@@ -15,21 +15,21 @@
   <block wx:else>
     <view class="page-topbar">
       <view>
-        <text class="page-kicker">Community · Feed</text>
+        <text class="page-kicker">MY MOMENTS · FEED</text>
         <text class="page-title">{{pageTitle}}</text>
       </view>
       <view class="user-chip" hover-class="user-chip-hover" bindtap="onOpenProfile">
-        <image class="user-avatar" src="{{defaultAvatar}}" mode="aspectFill"></image>
+        <image class="user-avatar" src="{{currentUserAvatar}}" mode="aspectFill"></image>
         <text>{{currentUser.nickname}}</text>
       </view>
     </view>
 
     <view class="feed-heading">
       <view>
-        <text class="feed-heading-title">最新分享</text>
-        <text class="feed-heading-note">来自所有社区成员</text>
+        <text class="feed-heading-title">我的朋友圈</text>
+        <text class="feed-heading-note">只属于你的私人记录</text>
       </view>
-      <text wx:if="{{hasLoadedPosts}}" class="feed-count">{{posts.length}} 篇</text>
+      <text wx:if="{{hasLoadedPosts}}" class="feed-count">{{posts.length}} 条</text>
     </view>
 
     <view wx:if="{{postsLoading && !hasLoadedPosts}}" class="feed-list">
@@ -53,7 +53,7 @@
 
     <view wx:elif="{{feedError && !hasLoadedPosts}}" class="feed-state-card">
       <text class="feed-state-kicker">Feed unavailable</text>
-      <text class="feed-state-title">帖子暂时没有加载出来</text>
+      <text class="feed-state-title">朋友圈暂时没有加载出来</text>
       <text class="feed-state-message">{{feedError}}</text>
       <button class="guard-button" bindtap="onRetryPosts">重新加载</button>
     </view>
@@ -62,9 +62,9 @@
       <view class="empty-orbit">
         <view class="empty-orbit-dot"></view>
       </view>
-      <text class="feed-state-title">这里还没有帖子</text>
-      <text class="feed-state-message">成为第一个分享此刻的人吧。</text>
-      <button class="empty-publish-button" bindtap="onOpenPublish">写下第一篇</button>
+      <text class="feed-state-title">这里还没有内容</text>
+      <text class="feed-state-message">记录此刻，写下只属于你的第一条朋友圈。</text>
+      <button class="empty-publish-button" bindtap="onOpenPublish">发布第一条</button>
     </view>
 
     <block wx:else>
@@ -98,7 +98,7 @@
           ></image>
           <text wx:if="{{item.content}}" class="post-content">{{item.content}}</text>
           <view class="post-footer">
-            <text>{{item.commentCount}} 条回复</text>
+            <text>{{item.commentCount}} 条评论</text>
             <text class="post-open">查看</text>
           </view>
         </view>

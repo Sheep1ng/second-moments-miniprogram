@@ -1,12 +1,65 @@
-<view class="page-shell">
-  <text class="page-kicker">Community · Profile</text>
-  <view class="page-card">
-    <image class="default-avatar" src="{{defaultAvatar}}" mode="aspectFill"></image>
-    <text class="page-title">{{pageTitle}}</text>
-    <text class="page-description">这里将展示当前账号、我的帖子、昵称修改和退出登录入口。</text>
-    <view class="status-row">
-      <view class="status-dot"></view>
-      <text>默认头像与页面路由已就绪</text>
-    </view>
+<view class="page-shell profile-shell">
+  <view wx:if="{{authStatus === 'checking'}}" class="guard-card">
+    <view class="guard-spinner"></view>
+    <text class="guard-title">正在确认登录状态</text>
+    <text class="guard-message">请稍候，正在读取账号信息。</text>
   </view>
+
+  <view wx:elif="{{authStatus === 'error'}}" class="guard-card">
+    <text class="guard-kicker">Connection interrupted</text>
+    <text class="guard-title">暂时无法读取账号信息</text>
+    <text class="guard-message">{{authError}}</text>
+    <button class="guard-button" bindtap="onRetryAuth">重新验证</button>
+  </view>
+
+  <block wx:else>
+    <view class="profile-topbar">
+      <view>
+        <text class="page-kicker">MY MOMENTS · PROFILE</text>
+        <text class="page-title">{{pageTitle}}</text>
+      </view>
+      <text class="private-badge">私人空间</text>
+    </view>
+
+    <view class="profile-card">
+      <image class="profile-avatar" src="{{avatarUrl}}" mode="aspectFill"></image>
+      <text class="profile-avatar-note">默认头像</text>
+      <text class="profile-nickname">{{currentUser.nickname}}</text>
+      <text class="profile-phone">{{currentUser.phoneMasked}}</text>
+      <view class="profile-privacy-row">
+        <view class="profile-privacy-dot"></view>
+        <text>内容仅当前账号可见，同一账号可跨设备查看</text>
+      </view>
+    </view>
+
+    <view class="profile-section">
+      <view
+        class="profile-entry"
+        hover-class="profile-entry-hover"
+        bindtap="onOpenFeed"
+      >
+        <view class="profile-entry-copy">
+          <text class="profile-entry-title">我的朋友圈</text>
+          <text class="profile-entry-note">查看你发布的文字与图片</text>
+        </view>
+        <text class="profile-entry-arrow">›</text>
+      </view>
+      <view class="profile-entry profile-entry-static">
+        <view class="profile-entry-copy">
+          <text class="profile-entry-title">隐私与 AI 互动</text>
+          <text class="profile-entry-note">朋友圈仅当前账号可见；后续的 AI 评论和回复会明确标注为 AI 生成，内容可能会发送给模型服务处理。</text>
+        </view>
+      </view>
+    </view>
+
+    <button
+      class="logout-button"
+      loading="{{isLoggingOut}}"
+      disabled="{{isLoggingOut}}"
+      hover-class="logout-button-hover"
+      bindtap="onLogoutTap"
+    >
+      退出登录
+    </button>
+  </block>
 </view>

@@ -1,9 +1,9 @@
 <view class="login-shell">
   <view class="brand">
-    <view class="brand-mark">图</view>
+    <view class="brand-mark">二</view>
     <view class="brand-copy">
-      <text class="brand-name">图文社区</text>
-      <text class="brand-slogan">说说今天，听听别人。</text>
+      <text class="brand-name">第二朋友圈</text>
+      <text class="brand-slogan">只属于你的私人朋友圈</text>
     </view>
   </view>
 
@@ -14,9 +14,9 @@
   </view>
 
   <view wx:else class="login-card">
-    <text class="login-kicker">Community · Login</text>
+    <text class="login-kicker">MY MOMENTS · LOGIN</text>
     <text class="login-title">用手机号继续</text>
-    <text class="login-description">已有账号直接进入首页，新手机号先设置一个昵称。</text>
+    <text class="login-description">已有账号直接进入我的朋友圈，新手机号先设置一个昵称。</text>
 
     <view class="field-group">
       <text class="field-label">手机号</text>
@@ -51,5 +51,5 @@
     <text class="login-footnote">演示环境仅使用手机号作为账号标识，不校验格式、号段或真实性。</text>
   </view>
 
-  <text class="version-mark">COMMUNITY · PHONE SESSION</text>
+  <text class="version-mark">SECOND MOMENTS · PHONE SESSION</text>
 </view>

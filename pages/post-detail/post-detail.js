@@ -5,7 +5,7 @@ const { formatRelativeTime } = require('../../utils/util')
 
 Page({
   data: {
-    pageTitle: '帖子详情',
+    pageTitle: '朋友圈详情',
     authStatus: 'checking',
     authError: '',
     currentUser: null,

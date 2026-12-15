@@ -4,7 +4,7 @@ const config = require('../../config')
 
 Page({
   data: {
-    pageTitle: '发布帖子',
+    pageTitle: '发布到我的朋友圈',
     authStatus: 'checking',
     authError: '',
     currentUser: null,
@@ -84,7 +84,7 @@ Page({
       config.maxPostImages - this.data.images.length
     if (remainingCount <= 0) {
       this.setData({
-        errorMessage: `每篇帖子最多添加 ${config.maxPostImages} 张图片`
+        errorMessage: `每条朋友圈最多添加 ${config.maxPostImages} 张图片`
       })
       return
     }
@@ -194,7 +194,7 @@ Page({
     this.setData({
       isSubmitting: true,
       submitProgress:
-        this.data.images.length > 0 ? '正在准备上传图片' : '正在发布帖子',
+        this.data.images.length > 0 ? '正在准备上传图片' : '正在发布到朋友圈',
       errorMessage: ''
     })
     try {
@@ -214,7 +214,7 @@ Page({
         uploadedImages.push(uploaded)
       }
 
-      this.setData({ submitProgress: '正在发布帖子' })
+      this.setData({ submitProgress: '正在发布到朋友圈' })
       await api.createPost({
         content,
         images: uploadedImages

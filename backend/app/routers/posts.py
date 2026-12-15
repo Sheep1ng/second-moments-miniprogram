@@ -20,7 +20,7 @@ from ..schemas import (
 from ..security import get_current_session
 from .uploads import resolve_uploaded_image
 
-router = APIRouter(prefix="/api/posts", tags=["posts"])
+router = APIRouter(prefix="/api/me", tags=["posts"])
 
 MAX_POST_CONTENT_LENGTH = 1000
 MAX_POST_IMAGES = 3
@@ -76,9 +76,13 @@ def build_post_statement():
 def get_post_row(
     db: OrmSession,
     post_id: int,
+    owner_user_id: int,
 ) -> tuple[Post, int] | None:
     row = db.execute(
-        build_post_statement().where(Post.id == post_id)
+        build_post_statement().where(
+            Post.id == post_id,
+            Post.author_id == owner_user_id,
+        )
     ).one_or_none()
     if row is None:
         return None
@@ -86,32 +90,34 @@ def get_post_row(
 
 
 @router.get(
-    "",
+    "/timeline",
     response_model=list[PostResponse],
-    summary="获取共享帖子列表",
+    summary="获取我的朋友圈",
     description=(
-        "返回所有登录用户共享的图文帖子，按发布时间从新到旧排列。"
-        "作者信息由服务端根据 users 表组装。"
+        "只返回当前登录用户自己发布的图文帖子，按发布时间从新到旧排列。"
+        "其他账号的内容不会出现在结果中。"
     ),
     responses={
         401: {"model": ErrorResponse, "description": "Token 无效或已注销"},
     },
 )
-def list_posts(
-    _auth_session: Annotated[AuthSession, Depends(get_current_session)],
+def get_timeline(
+    auth_session: Annotated[AuthSession, Depends(get_current_session)],
     db: Annotated[OrmSession, Depends(get_db)],
 ) -> list[PostResponse]:
     rows = db.execute(
-        build_post_statement().order_by(Post.created_at.desc(), Post.id.desc())
+        build_post_statement()
+        .where(Post.author_id == auth_session.user_id)
+        .order_by(Post.created_at.desc(), Post.id.desc())
     ).all()
     return [serialize_post(post, int(comment_count)) for post, comment_count in rows]
 
 
 @router.post(
-    "",
+    "/posts",
     response_model=PostResponse,
     status_code=status.HTTP_201_CREATED,
-    summary="发布图文帖子",
+    summary="发布到我的朋友圈",
     description=(
         "正文去除首尾空白后最多 1000 个字符，最多附带 3 张已上传图片；"
         "正文和图片至少要有一项。"
@@ -193,21 +199,24 @@ def create_post(
 
 
 @router.get(
-    "/{post_id}",
+    "/posts/{post_id}",
     response_model=PostResponse,
-    summary="获取帖子详情",
-    description="按帖子 ID 返回共享帖子及其实时作者信息。",
+    summary="获取我的朋友圈详情",
+    description=(
+        "按帖子 ID 返回当前用户自己的朋友圈内容。"
+        "帖子不存在或属于其他用户时统一返回 404。"
+    ),
     responses={
         401: {"model": ErrorResponse, "description": "Token 无效或已注销"},
-        404: {"model": ErrorResponse, "description": "帖子不存在"},
+        404: {"model": ErrorResponse, "description": "帖子不存在或不属于当前用户"},
     },
 )
 def get_post_detail(
     post_id: Annotated[int, Path(ge=1)],
-    _auth_session: Annotated[AuthSession, Depends(get_current_session)],
+    auth_session: Annotated[AuthSession, Depends(get_current_session)],
     db: Annotated[OrmSession, Depends(get_db)],
 ) -> PostResponse:
-    row = get_post_row(db, post_id)
+    row = get_post_row(db, post_id, auth_session.user_id)
     if row is None:
         raise APIError(404, "POST_NOT_FOUND", "帖子不存在或已被删除")
     return serialize_post(row[0], row[1])

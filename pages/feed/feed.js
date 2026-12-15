@@ -5,11 +5,11 @@ const { formatRelativeTime } = require('../../utils/util')
 
 Page({
   data: {
-    pageTitle: '首页信息流',
+    pageTitle: '第二朋友圈',
     authStatus: 'checking',
     authError: '',
     currentUser: null,
-    defaultAvatar: config.defaultAvatarPath,
+    currentUserAvatar: config.defaultAvatarPath,
     posts: [],
     postsLoading: false,
     hasLoadedPosts: false,
@@ -42,7 +42,10 @@ Page({
       session.updateUserSummary(currentUser)
       this.setData({
         authStatus: 'ready',
-        currentUser
+        currentUser,
+        currentUserAvatar: api.resolveAssetUrl(
+          currentUser && currentUser.avatarUrl
+        )
       })
       await this.loadPosts()
     } catch (error) {
@@ -71,7 +74,7 @@ Page({
     })
 
     try {
-      const posts = await api.getPosts()
+      const posts = await api.getTimeline()
       if (requestId !== this._loadRequestId) {
         return
       }

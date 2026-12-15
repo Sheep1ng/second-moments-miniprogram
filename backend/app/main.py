@@ -19,10 +19,10 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
 
 
 app = FastAPI(
-    title="Community API",
+    title="Second Moments API",
     description=(
-        "Community mini program backend. "
-        "Use /docs to exercise authentication, image uploads and shared posts."
+        "Second Moments mini program backend. "
+        "Use /docs to exercise authentication, image uploads and private personal timelines."
     ),
     version="0.4.0",
     lifespan=lifespan,

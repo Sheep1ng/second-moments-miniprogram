@@ -1,8 +1,8 @@
 <view class="onboarding-shell">
   <view class="onboarding-heading">
-    <text class="onboarding-kicker">Community · Onboarding</text>
+    <text class="onboarding-kicker">MY MOMENTS · ONBOARDING</text>
     <text class="onboarding-title">新朋友，留个名字</text>
-    <text class="onboarding-description">这个昵称会展示在你发布的帖子和回复中。</text>
+    <text class="onboarding-description">这个昵称会展示在你的朋友圈中。</text>
   </view>
 
   <view class="onboarding-card">
@@ -56,7 +56,7 @@
 
     <view class="nickname-hint">
       <view class="hint-line"></view>
-      <text>昵称全站唯一，注册后可在“我的”页面修改。头像统一使用默认样式，暂不支持更换。</text>
+      <text>昵称全局唯一，注册后会展示在你的朋友圈中。头像统一使用默认样式，暂不支持更换。</text>
     </view>
   </view>
 </view>

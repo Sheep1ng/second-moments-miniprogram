@@ -213,15 +213,15 @@ function getCurrentUser() {
   })
 }
 
-function getPosts() {
+function getTimeline() {
   return request({
-    path: '/api/posts'
+    path: '/api/me/timeline'
   })
 }
 
 function createPost({ content, images = [] }) {
   return request({
-    path: '/api/posts',
+    path: '/api/me/posts',
     method: 'POST',
     data: {
       content,
@@ -318,7 +318,7 @@ function uploadImage(tempFilePath) {
 
 function getPostDetail(postId) {
   return request({
-    path: `/api/posts/${postId}`
+    path: `/api/me/posts/${postId}`
   })
 }
 
@@ -337,7 +337,7 @@ module.exports = {
   register,
   logout,
   getCurrentUser,
-  getPosts,
+  getTimeline,
   createPost,
   uploadImage,
   getPostDetail,
