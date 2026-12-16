@@ -14,7 +14,8 @@ Page({
     post: null,
     isLoadingPost: false,
     postError: '',
-    isNotFound: false
+    isNotFound: false,
+    isDeleting: false
   },
 
   onLoad(options) {
@@ -130,6 +131,61 @@ Page({
       current: urls[index],
       urls
     })
+  },
+
+  onDeletePost() {
+    if (this.data.isDeleting) {
+      return
+    }
+    const post = this.data.post
+    if (!post || !post.isOwner) {
+      return
+    }
+
+    wx.showModal({
+      title: '删除这条朋友圈',
+      content: '删除后，文字、图片和互动记录将无法恢复。',
+      confirmText: '删除',
+      confirmColor: '#B84444',
+      cancelText: '取消',
+      success: result => {
+        if (result.confirm) {
+          this.deletePost()
+        }
+      }
+    })
+  },
+
+  async deletePost() {
+    if (this.data.isDeleting) {
+      return
+    }
+
+    this.setData({ isDeleting: true })
+    try {
+      await api.deletePost(this.data.postId)
+      wx.showToast({ title: '删除成功', icon: 'success' })
+      wx.reLaunch({ url: '/pages/feed/feed' })
+    } catch (error) {
+      if (error.isAuthError) {
+        this.setData({ isDeleting: false })
+        return
+      }
+      if (error.statusCode === 404 || error.code === 'POST_NOT_FOUND') {
+        this.setData({
+          isDeleting: false,
+          post: null,
+          postError: api.getErrorMessage(error),
+          isNotFound: true
+        })
+        return
+      }
+      this.setData({ isDeleting: false })
+      wx.showToast({
+        title: api.getErrorMessage(error),
+        icon: 'none'
+      })
+    }
   },
 
   onBackToFeed() {

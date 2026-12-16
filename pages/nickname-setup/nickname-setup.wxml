@@ -56,7 +56,7 @@
 
     <view class="nickname-hint">
       <view class="hint-line"></view>
-      <text>昵称全局唯一，注册后会展示在你的朋友圈中。头像统一使用默认样式，暂不支持更换。</text>
+      <text>昵称允许与其他用户或 AI 居民相同，注册后会展示在你的朋友圈中。头像统一使用默认样式，暂不支持更换。</text>
     </view>
   </view>
 </view>

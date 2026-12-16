@@ -131,6 +131,31 @@
   font-size: 20rpx;
 }
 
+.detail-delete-button {
+  height: 86rpx;
+  margin-top: 26rpx;
+  padding: 0;
+  border: 1rpx solid rgba(184, 68, 68, 0.3);
+  border-radius: 20rpx;
+  background: #FFFFFF;
+  color: #B84444;
+  font-size: 26rpx;
+  font-weight: 600;
+  line-height: 86rpx;
+}
+
+.detail-delete-button::after {
+  border: 0;
+}
+
+.detail-delete-button-hover {
+  background: rgba(184, 68, 68, 0.06);
+}
+
+.detail-delete-button[disabled] {
+  opacity: 0.62;
+}
+
 .detail-loading-card,
 .detail-state-card {
   min-height: 400rpx;

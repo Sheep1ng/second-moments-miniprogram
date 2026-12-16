@@ -1,9 +1,10 @@
 from __future__ import annotations
 
+import logging
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Path, status
-from sqlalchemy import func, select
+from fastapi import APIRouter, Depends, Path, Response, status
+from sqlalchemy import MetaData, Table, delete, func, inspect, select
 from sqlalchemy.orm import Session as OrmSession, joinedload, selectinload
 
 from ..database import get_db
@@ -21,9 +22,15 @@ from ..security import get_current_session
 from .uploads import resolve_uploaded_image
 
 router = APIRouter(prefix="/api/me", tags=["posts"])
+logger = logging.getLogger(__name__)
 
 MAX_POST_CONTENT_LENGTH = 1000
 MAX_POST_IMAGES = 3
+POST_DEPENDENT_TABLES = (
+    "post_likes",
+    "notifications",
+    "ai_engagement_jobs",
+)
 
 
 def serialize_post(post: Post, comment_count: int) -> PostResponse:
@@ -87,6 +94,42 @@ def get_post_row(
     if row is None:
         return None
     return row[0], int(row[1])
+
+
+def delete_post_dependent_rows(db: OrmSession, post_id: int) -> None:
+    """Clean likes, notifications and AI jobs when those tables exist."""
+    connection = db.connection()
+    existing_tables = set(inspect(connection).get_table_names())
+    metadata = MetaData()
+
+    for table_name in POST_DEPENDENT_TABLES:
+        if table_name not in existing_tables:
+            continue
+        table = Table(table_name, metadata, autoload_with=connection)
+        if "post_id" in table.c:
+            db.execute(delete(table).where(table.c.post_id == post_id))
+
+
+def delete_unreferenced_images(db: OrmSession, image_urls: list[str]) -> None:
+    unique_urls = list(dict.fromkeys(url for url in image_urls if url))
+    if not unique_urls:
+        return
+
+    remaining_urls = set(
+        db.scalars(
+            select(PostImage.url).where(PostImage.url.in_(unique_urls))
+        ).all()
+    )
+    for image_url in unique_urls:
+        if image_url in remaining_urls:
+            continue
+        image_path = resolve_uploaded_image(image_url)
+        if image_path is None:
+            continue
+        try:
+            image_path.unlink(missing_ok=True)
+        except OSError:
+            logger.exception("Failed to delete uploaded image %s", image_path)
 
 
 @router.get(
@@ -220,3 +263,48 @@ def get_post_detail(
     if row is None:
         raise APIError(404, "POST_NOT_FOUND", "帖子不存在或已被删除")
     return serialize_post(row[0], row[1])
+
+
+@router.delete(
+    "/posts/{post_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="删除我的朋友圈",
+    description=(
+        "只允许作者删除自己的朋友圈。"
+        "删除时同步清理图片记录与本地图片文件、评论、点赞、通知和 AI 后续任务记录；"
+        "帖子不存在或属于其他账号时统一返回 404。"
+    ),
+    responses={
+        401: {"model": ErrorResponse, "description": "Token 无效或已注销"},
+        404: {"model": ErrorResponse, "description": "帖子不存在或不属于当前账号"},
+    },
+)
+def delete_post(
+    post_id: Annotated[int, Path(ge=1)],
+    auth_session: Annotated[AuthSession, Depends(get_current_session)],
+    db: Annotated[OrmSession, Depends(get_db)],
+) -> Response:
+    row = db.execute(
+        select(Post)
+        .options(selectinload(Post.images))
+        .where(
+            Post.id == post_id,
+            Post.author_id == auth_session.user_id,
+        )
+    ).scalar_one_or_none()
+    if row is None:
+        raise APIError(404, "POST_NOT_FOUND", "帖子不存在或已被删除")
+
+    image_urls = [image.url for image in row.images]
+    delete_post_dependent_rows(db, post_id)
+    db.execute(delete(Comment).where(Comment.post_id == post_id))
+    db.execute(delete(PostImage).where(PostImage.post_id == post_id))
+    db.execute(
+        delete(Post).where(
+            Post.id == post_id,
+            Post.author_id == auth_session.user_id,
+        )
+    )
+    db.commit()
+    delete_unreferenced_images(db, image_urls)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

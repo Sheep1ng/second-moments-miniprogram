@@ -71,6 +71,17 @@
         <text>我的朋友圈 #{{post.id}}</text>
         <text>{{post.commentCount}} 条评论</text>
       </view>
+
+      <button
+        wx:if="{{post.isOwner}}"
+        class="detail-delete-button"
+        hover-class="detail-delete-button-hover"
+        loading="{{isDeleting}}"
+        disabled="{{isDeleting}}"
+        bindtap="onDeletePost"
+      >
+        {{isDeleting ? '正在删除' : '删除这条朋友圈'}}
+      </button>
     </view>
   </block>
 </view>

@@ -19,11 +19,10 @@ class User(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
     phone: Mapped[str] = mapped_column(String(255), nullable=False, unique=True, index=True)
-    nickname: Mapped[str] = mapped_column(String(16), nullable=False, unique=True)
+    nickname: Mapped[str] = mapped_column(String(16), nullable=False)
     nickname_normalized: Mapped[str] = mapped_column(
         String(255),
         nullable=False,
-        unique=True,
         index=True,
     )
     avatar_url: Mapped[str] = mapped_column(

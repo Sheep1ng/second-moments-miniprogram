@@ -9,6 +9,12 @@ Page({
     authError: '',
     currentUser: null,
     avatarUrl: config.defaultAvatarPath,
+    showNicknameEditor: false,
+    nicknameDraft: '',
+    nicknameLength: 0,
+    maxNicknameLength: config.maxNicknameLength,
+    nicknameError: '',
+    isUpdatingNickname: false,
     isLoggingOut: false
   },
 
@@ -83,6 +89,106 @@ Page({
       return
     }
     wx.reLaunch({ url: '/pages/feed/feed' })
+  },
+
+  onOpenNicknameEditor() {
+    if (!this.data.currentUser || this.data.isUpdatingNickname) {
+      return
+    }
+    const nickname = this.data.currentUser.nickname || ''
+    this.setData({
+      showNicknameEditor: true,
+      nicknameDraft: nickname,
+      nicknameLength: Array.from(nickname).length,
+      nicknameError: ''
+    })
+  },
+
+  onCloseNicknameEditor() {
+    if (this.data.isUpdatingNickname) {
+      return
+    }
+    this.setData({
+      showNicknameEditor: false,
+      nicknameError: ''
+    })
+  },
+
+  noop() {},
+
+  onNicknameDraftInput(event) {
+    const characters = Array.from(event.detail.value)
+    const truncated = characters.length > config.maxNicknameLength
+    const nicknameDraft = characters
+      .slice(0, config.maxNicknameLength)
+      .join('')
+
+    this.setData({
+      nicknameDraft,
+      nicknameLength: Array.from(nicknameDraft).length,
+      nicknameError: truncated
+        ? `昵称不能超过 ${config.maxNicknameLength} 个字符`
+        : ''
+    })
+  },
+
+  async onSaveNickname() {
+    if (this.data.isUpdatingNickname) {
+      return
+    }
+
+    const nickname = this.data.nicknameDraft.trim()
+    if (!nickname) {
+      this.setData({ nicknameError: '请输入昵称' })
+      wx.showToast({ title: '请输入昵称', icon: 'none' })
+      return
+    }
+    if (Array.from(nickname).length > config.maxNicknameLength) {
+      this.setData({
+        nicknameError: `昵称不能超过 ${config.maxNicknameLength} 个字符`
+      })
+      return
+    }
+    if (
+      this.data.currentUser &&
+      nickname === this.data.currentUser.nickname
+    ) {
+      this.setData({
+        showNicknameEditor: false,
+        nicknameError: ''
+      })
+      return
+    }
+
+    this.setData({
+      isUpdatingNickname: true,
+      nicknameError: ''
+    })
+    try {
+      const updatedUser = await api.updateNickname(nickname)
+      session.updateUserSummary(updatedUser)
+      this.setData({
+        currentUser: updatedUser,
+        avatarUrl: api.resolveAssetUrl(
+          updatedUser && updatedUser.avatarUrl
+        ),
+        showNicknameEditor: false,
+        nicknameDraft: updatedUser.nickname || '',
+        nicknameLength: Array.from(updatedUser.nickname || '').length,
+        isUpdatingNickname: false,
+        nicknameError: ''
+      })
+      wx.showToast({ title: '昵称已更新', icon: 'success' })
+    } catch (error) {
+      if (error.isAuthError) {
+        this.setData({ isUpdatingNickname: false })
+        return
+      }
+      this.setData({
+        isUpdatingNickname: false,
+        nicknameError: api.getErrorMessage(error)
+      })
+    }
   },
 
   onLogoutTap() {

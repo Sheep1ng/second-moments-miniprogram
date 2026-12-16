@@ -18,6 +18,7 @@ from ..schemas import (
     LoginRequest,
     LoginResponse,
     LogoutResponse,
+    NicknameUpdateRequest,
     RegisterRequest,
     RegisterResponse,
     UserResponse,
@@ -25,6 +26,7 @@ from ..schemas import (
 from ..security import create_token, get_current_session, token_digest
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
+users_router = APIRouter(prefix="/api/users", tags=["users"])
 
 DEFAULT_NICKNAME_LENGTH = 16
 REGISTRATION_TOKEN_TTL_MS = int(
@@ -40,6 +42,19 @@ def mask_phone(phone: str) -> str:
 
 def normalize_nickname(nickname: str) -> str:
     return unicodedata.normalize("NFKC", nickname).strip().casefold()
+
+
+def validate_nickname(raw_nickname: str) -> str:
+    nickname = raw_nickname.strip()
+    if not nickname:
+        raise APIError(400, "NICKNAME_REQUIRED", "请输入昵称")
+    if len(nickname) > DEFAULT_NICKNAME_LENGTH:
+        raise APIError(
+            422,
+            "NICKNAME_TOO_LONG",
+            f"昵称不能超过 {DEFAULT_NICKNAME_LENGTH} 个字符",
+        )
+    return nickname
 
 
 def serialize_user(user: User) -> UserResponse:
@@ -131,12 +146,12 @@ def login(
     summary="设置昵称并完成注册",
     description=(
         "使用新手机号登录时返回的短效 registrationToken 创建用户。"
-        "昵称去除首尾空格后必须为 1～16 个字符，并通过归一化字段保证全站唯一。"
+        "昵称去除首尾空格后必须为 1～16 个字符；允许与其他用户或 AI 居民重名。"
     ),
     responses={
         400: {"model": ErrorResponse, "description": "昵称为空"},
         401: {"model": ErrorResponse, "description": "注册凭证无效或过期"},
-        409: {"model": ErrorResponse, "description": "昵称已被使用"},
+        409: {"model": ErrorResponse, "description": "手机号已完成注册"},
         422: {"model": ErrorResponse, "description": "昵称不合法"},
     },
 )
@@ -160,18 +175,8 @@ def register(
         db.commit()
         raise APIError(401, "EXPIRED_REGISTRATION_TOKEN", "注册凭证已过期，请重新登录")
 
-    nickname = payload.nickname.strip()
-    if not nickname:
-        raise APIError(400, "NICKNAME_REQUIRED", "请输入昵称")
-    if len(nickname) > DEFAULT_NICKNAME_LENGTH:
-        raise APIError(422, "NICKNAME_TOO_LONG", "昵称不能超过 16 个字符")
-
+    nickname = validate_nickname(payload.nickname)
     nickname_normalized = normalize_nickname(nickname)
-    existing_nickname = db.scalar(
-        select(User.id).where(User.nickname_normalized == nickname_normalized)
-    )
-    if existing_nickname is not None:
-        raise APIError(409, "NICKNAME_TAKEN", "该昵称已被使用")
 
     user = User(
         phone=pending.phone,
@@ -186,11 +191,6 @@ def register(
         db.commit()
     except IntegrityError:
         db.rollback()
-        nickname_conflict = db.scalar(
-            select(User.id).where(User.nickname_normalized == nickname_normalized)
-        )
-        if nickname_conflict is not None:
-            raise APIError(409, "NICKNAME_TAKEN", "该昵称已被使用") from None
         raise APIError(
             409,
             "REGISTRATION_CONFLICT",
@@ -213,6 +213,34 @@ def get_me(
     auth_session: Annotated[AuthSession, Depends(get_current_session)],
 ) -> UserResponse:
     return serialize_user(auth_session.user)
+
+
+@users_router.patch(
+    "/me",
+    response_model=UserResponse,
+    summary="修改当前账号昵称",
+    description=(
+        "修改当前 Bearer Token 对应账号的昵称。"
+        "昵称去除首尾空格后必须为 1～16 个字符；"
+        "所有账号（包括真人用户与 AI 居民）均允许使用相同昵称。"
+    ),
+    responses={
+        400: {"model": ErrorResponse, "description": "昵称为空"},
+        401: {"model": ErrorResponse, "description": "Token 无效或已注销"},
+        422: {"model": ErrorResponse, "description": "昵称不合法"},
+    },
+)
+def update_me(
+    payload: NicknameUpdateRequest,
+    auth_session: Annotated[AuthSession, Depends(get_current_session)],
+    db: Annotated[OrmSession, Depends(get_db)],
+) -> UserResponse:
+    nickname = validate_nickname(payload.nickname)
+    user = auth_session.user
+    user.nickname = nickname
+    user.nickname_normalized = normalize_nickname(nickname)
+    db.commit()
+    return serialize_user(user)
 
 
 @router.post(

@@ -51,7 +51,14 @@ class RegisterRequest(BaseModel):
 
     registration_token: str = Field(alias="registrationToken")
     nickname: str = Field(
-        description="去除首尾空格后为 1～16 个字符，全站唯一。",
+        description="去除首尾空格后为 1～16 个字符，允许与其他账号或 AI 居民重名。",
+        examples=["小林"],
+    )
+
+
+class NicknameUpdateRequest(BaseModel):
+    nickname: str = Field(
+        description="新的昵称，去除首尾空格后为 1～16 个字符，允许重名。",
         examples=["小林"],
     )
 

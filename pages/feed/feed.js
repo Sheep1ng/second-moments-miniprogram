@@ -21,6 +21,13 @@ Page({
   },
 
   onShow() {
+    const sessionUser = session.getUserSummary()
+    if (this.data.authStatus === 'ready' && sessionUser) {
+      this.setData({
+        currentUser: sessionUser,
+        currentUserAvatar: api.resolveAssetUrl(sessionUser.avatarUrl)
+      })
+    }
     if (this.data.authStatus === 'ready' && this.data.hasLoadedPosts) {
       this.loadPosts({ silent: true })
     }

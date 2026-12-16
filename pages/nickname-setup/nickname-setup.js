@@ -121,10 +121,7 @@ Page({
 
       this.setData({
         isSubmitting: false,
-        errorMessage:
-          error.code === 'NICKNAME_TAKEN' || error.statusCode === 409
-            ? '该昵称已被使用，请换一个昵称'
-            : api.getErrorMessage(error)
+        errorMessage: api.getErrorMessage(error)
       })
     }
   },

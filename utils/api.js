@@ -213,6 +213,14 @@ function getCurrentUser() {
   })
 }
 
+function updateNickname(nickname) {
+  return request({
+    path: '/api/users/me',
+    method: 'PATCH',
+    data: { nickname }
+  })
+}
+
 function getTimeline() {
   return request({
     path: '/api/me/timeline'
@@ -322,6 +330,13 @@ function getPostDetail(postId) {
   })
 }
 
+function deletePost(postId) {
+  return request({
+    path: `/api/me/posts/${postId}`,
+    method: 'DELETE'
+  })
+}
+
 function getErrorMessage(error) {
   if (error && error.message) {
     return error.message
@@ -337,9 +352,11 @@ module.exports = {
   register,
   logout,
   getCurrentUser,
+  updateNickname,
   getTimeline,
   createPost,
   uploadImage,
   getPostDetail,
+  deletePost,
   getErrorMessage
 }

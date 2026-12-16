@@ -26,6 +26,13 @@
       <text class="profile-avatar-note">默认头像</text>
       <text class="profile-nickname">{{currentUser.nickname}}</text>
       <text class="profile-phone">{{currentUser.phoneMasked}}</text>
+      <view
+        class="profile-edit-nickname"
+        hover-class="profile-edit-nickname-hover"
+        bindtap="onOpenNicknameEditor"
+      >
+        修改昵称
+      </view>
       <view class="profile-privacy-row">
         <view class="profile-privacy-dot"></view>
         <text>内容仅当前账号可见，同一账号可跨设备查看</text>
@@ -62,4 +69,59 @@
       退出登录
     </button>
   </block>
+
+  <view
+    wx:if="{{showNicknameEditor}}"
+    class="nickname-modal-mask"
+    catchtouchmove="noop"
+    bindtap="onCloseNicknameEditor"
+  >
+    <view class="nickname-modal" catchtap="noop">
+      <text class="nickname-modal-kicker">EDIT NICKNAME</text>
+      <text class="nickname-modal-title">修改昵称</text>
+      <text class="nickname-modal-note">允许与其他用户或 AI 居民使用相同昵称。</text>
+
+      <view class="nickname-modal-field">
+        <input
+          class="nickname-modal-input"
+          type="text"
+          value="{{nicknameDraft}}"
+          maxlength="-1"
+          placeholder="请输入新的昵称"
+          placeholder-class="nickname-modal-placeholder"
+          confirm-type="done"
+          disabled="{{isUpdatingNickname}}"
+          focus="{{showNicknameEditor}}"
+          bindinput="onNicknameDraftInput"
+          bindconfirm="onSaveNickname"
+        />
+        <text class="nickname-modal-counter">{{nicknameLength}}/{{maxNicknameLength}}</text>
+      </view>
+
+      <view wx:if="{{nicknameError}}" class="nickname-modal-error">
+        <view class="nickname-modal-error-dot"></view>
+        <text>{{nicknameError}}</text>
+      </view>
+
+      <view class="nickname-modal-actions">
+        <button
+          class="nickname-modal-cancel"
+          disabled="{{isUpdatingNickname}}"
+          hover-class="nickname-modal-cancel-hover"
+          bindtap="onCloseNicknameEditor"
+        >
+          取消
+        </button>
+        <button
+          class="nickname-modal-save"
+          loading="{{isUpdatingNickname}}"
+          disabled="{{isUpdatingNickname}}"
+          hover-class="nickname-modal-save-hover"
+          bindtap="onSaveNickname"
+        >
+          {{isUpdatingNickname ? '正在保存' : '保存'}}
+        </button>
+      </view>
+    </view>
+  </view>
 </view>

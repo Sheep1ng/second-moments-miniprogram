@@ -6,6 +6,7 @@ from fastapi.staticfiles import StaticFiles
 
 from .database import init_db
 from .routers.auth import router as auth_router
+from .routers.auth import users_router
 from .routers.posts import router as posts_router
 from .routers.uploads import UPLOAD_DIR
 from .routers.uploads import router as uploads_router
@@ -29,6 +30,7 @@ app = FastAPI(
 )
 
 app.include_router(auth_router)
+app.include_router(users_router)
 app.include_router(posts_router)
 app.include_router(uploads_router)
 app.mount("/uploads", StaticFiles(directory=UPLOAD_DIR), name="uploads")
