@@ -10,6 +10,7 @@ from sqlalchemy.dialects.sqlite import insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session as OrmSession
 
+from ..ai.jobs import cancel_pending_jobs_for_user
 from ..database import get_db
 from ..errors import APIError
 from ..models import PendingRegistration, Session as AuthSession, User, now_ms
@@ -259,7 +260,7 @@ def update_me(
     summary="更新 AI 居民互动开关",
     description=(
         "保存当前账号是否允许创建新的 AI 互动。"
-        "本阶段只持久化开关状态，后续 AI 任务调度会读取 users.ai_enabled。"
+        "关闭后不再创建新任务，并取消当前账号尚未执行的互动任务。"
     ),
     responses={
         401: {"model": ErrorResponse, "description": "Token 无效或已注销"},
@@ -273,6 +274,8 @@ def update_ai_settings(
 ) -> UserResponse:
     user = auth_session.user
     user.ai_enabled = payload.enabled
+    if not payload.enabled:
+        cancel_pending_jobs_for_user(db, user.id)
     db.commit()
     return serialize_user(user)
 

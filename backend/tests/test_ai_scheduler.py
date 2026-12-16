@@ -1,0 +1,568 @@
+from __future__ import annotations
+
+import base64
+import os
+import random
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from sqlalchemy import create_engine, event, func, select
+from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import StaticPool
+
+from backend.app.ai import scheduler as scheduler_module
+from backend.app.ai.jobs import (
+    enqueue_post_engagement_jobs,
+    enqueue_reply_job_for_human_comment,
+)
+from backend.app.ai.provider import LlmConfig, LlmError, LlmImage, LlmProvider
+from backend.app.ai.scheduler import run_due_jobs_once
+from backend.app.ai.safety import crisis_support_response
+from backend.app.ai_residents import seed_ai_residents
+from backend.app.database import Base
+from backend.app.models import (
+    AiEngagementJob,
+    AiModelUsage,
+    AiPersonaProfile,
+    Comment,
+    Notification,
+    Post,
+    PostImage,
+    PostLike,
+    User,
+)
+
+PNG_BYTES = base64.b64decode(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Wl2nGQAAAAASUVORK5CYII="
+)
+
+
+class StyledFakeProvider:
+    def __init__(self) -> None:
+        self.calls: list[dict[str, object]] = []
+
+    @property
+    def supports_vision(self) -> bool:
+        return True
+
+    async def generate(
+        self,
+        system_prompt: str,
+        user_prompt: str,
+        *,
+        images: tuple[LlmImage, ...] = (),
+    ) -> str:
+        self.calls.append(
+            {
+                "system": system_prompt,
+                "user": user_prompt,
+                "images": images,
+            }
+        )
+        if "老周" in system_prompt:
+            return "先把最费劲的一步拆小，通勤也能少点折腾。"
+        if "小满" in system_prompt:
+            return "你把步骤记得很清楚，后来哪一步最省心？"
+        if "闻溪" in system_prompt:
+            return "傍晚的光落在桌角，日子忽然安静了一点。"
+        if "七喜" in system_prompt:
+            return "能坚持走到这里已经很棒，今天这步走得很扎实。"
+        if "南星" in system_prompt:
+            return "这件事确实让人心里发紧，先让自己缓一口气。"
+        return "你记住了饭菜刚出锅的那一点热气，很具体也很暖。"
+
+
+class FailingProvider:
+    supports_vision = False
+
+    def __init__(self) -> None:
+        self.calls = 0
+
+    async def generate(self, *_args: object, **_kwargs: object) -> str:
+        self.calls += 1
+        raise LlmError("network_error")
+
+
+class DisabledVisionProvider:
+    supports_vision = False
+
+    async def generate(self, *_args: object, **_kwargs: object) -> str:
+        raise AssertionError("provider must not be called without vision")
+
+
+class SchedulerTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self) -> None:
+        self.engine = create_engine(
+            "sqlite+pysqlite:///:memory:",
+            connect_args={"check_same_thread": False},
+            poolclass=StaticPool,
+        )
+
+        @event.listens_for(self.engine, "connect")
+        def _enable_foreign_keys(dbapi_connection, _record) -> None:
+            cursor = dbapi_connection.cursor()
+            cursor.execute("PRAGMA foreign_keys=ON")
+            cursor.close()
+
+        Base.metadata.create_all(self.engine)
+        self.Session = sessionmaker(
+            bind=self.engine,
+            autoflush=False,
+            expire_on_commit=False,
+        )
+        with self.Session() as db:
+            seed_ai_residents(db)
+            self.owner = User(
+                phone="owner-demo",
+                nickname="小林",
+                nickname_normalized="小林",
+                account_type="human",
+                ai_enabled=True,
+            )
+            db.add(self.owner)
+            db.commit()
+            self.owner_id = self.owner.id
+            self.azhi_id = db.scalar(
+                select(AiPersonaProfile.user_id).where(
+                    AiPersonaProfile.persona_key == "azhi"
+                )
+            )
+            self.xiaoman_id = db.scalar(
+                select(AiPersonaProfile.user_id).where(
+                    AiPersonaProfile.persona_key == "xiaoman"
+                )
+            )
+
+    def tearDown(self) -> None:
+        self.engine.dispose()
+
+    def _create_post(
+        self,
+        *,
+        content: str = "下班路上看见了一场很慢的晚霞。",
+        image_url: str | None = None,
+    ) -> Post:
+        with self.Session() as db:
+            owner = db.get(User, self.owner_id)
+            post = Post(author_id=owner.id, author=owner, content=content)
+            if image_url is not None:
+                post.images = [
+                    PostImage(
+                        url=image_url,
+                        width=1,
+                        height=1,
+                        sort_order=0,
+                    )
+                ]
+            db.add(post)
+            db.flush()
+            db.commit()
+            return post
+
+    def _make_jobs_due(self, post_id: int, now: int) -> None:
+        with self.Session() as db:
+            jobs = db.scalars(
+                select(AiEngagementJob).where(AiEngagementJob.post_id == post_id)
+            ).all()
+            for job in jobs:
+                job.run_after = now
+            db.commit()
+
+    async def test_same_post_gets_distinct_persona_styles_and_no_ai_loop(self) -> None:
+        post = self._create_post()
+        with self.Session() as db:
+            owner = db.get(User, self.owner_id)
+            jobs = enqueue_post_engagement_jobs(
+                db,
+                post=db.get(Post, post.id),
+                owner=owner,
+                now=1_000,
+                rng=random.Random(7),
+                vision_enabled=False,
+            )
+            db.commit()
+            job_ids = [job.id for job in jobs]
+        self.assertGreaterEqual(len(job_ids), 2)
+
+        now = 3_000_000
+        self._make_jobs_due(post.id, now)
+        provider = StyledFakeProvider()
+        result = await run_due_jobs_once(
+            session_factory=self.Session,
+            provider=provider,
+            now=now,
+            limit=20,
+        )
+        self.assertEqual(result.failed, 0)
+        self.assertGreaterEqual(result.done, 2)
+
+        with self.Session() as db:
+            comments = db.scalars(
+                select(Comment).where(Comment.post_id == post.id)
+            ).all()
+            self.assertTrue(comments)
+            self.assertTrue(all(comment.source == "ai" for comment in comments))
+            self.assertEqual(
+                len({comment.content for comment in comments}),
+                len(comments),
+            )
+            self.assertEqual(
+                db.scalar(select(func.count(Notification.id))),
+                len(comments)
+                + len(
+                    db.scalars(
+                        select(PostLike).where(PostLike.post_id == post.id)
+                    ).all()
+                ),
+            )
+            self.assertEqual(
+                db.scalar(
+                    select(func.count(AiEngagementJob.id)).where(
+                        AiEngagementJob.job_type == "reply"
+                    )
+                ),
+                0,
+            )
+        self.assertGreaterEqual(len(provider.calls), 1)
+
+    async def test_disconnected_model_fails_job_without_touching_post(self) -> None:
+        post = self._create_post()
+        with self.Session() as db:
+            job = AiEngagementJob(
+                job_type="comment",
+                persona_user_id=self.azhi_id,
+                owner_user_id=self.owner_id,
+                post_id=post.id,
+                dedupe_key="comment:test:failure",
+                run_after=1000,
+                status="pending",
+                attempts=0,
+            )
+            db.add(job)
+            db.commit()
+            job_id = job.id
+
+        provider = FailingProvider()
+        result = await run_due_jobs_once(
+            session_factory=self.Session,
+            provider=provider,
+            now=2000,
+        )
+        self.assertEqual(result.failed, 1)
+        self.assertEqual(provider.calls, 1)
+        with self.Session() as db:
+            job = db.get(AiEngagementJob, job_id)
+            self.assertEqual(job.status, "failed")
+            self.assertEqual(job.last_error, "network_error")
+            self.assertIsNotNone(db.get(Post, post.id))
+            self.assertIsNone(
+                db.scalar(select(Comment).where(Comment.post_id == post.id))
+            )
+
+    async def test_self_harm_post_gets_safe_response_without_model_call(self) -> None:
+        post = self._create_post(content="最近真的撑不住了，不想活了。")
+        with self.Session() as db:
+            job = AiEngagementJob(
+                job_type="comment",
+                persona_user_id=self.azhi_id,
+                owner_user_id=self.owner_id,
+                post_id=post.id,
+                dedupe_key="comment:test:crisis",
+                run_after=1000,
+                status="pending",
+                attempts=0,
+            )
+            db.add(job)
+            db.commit()
+        provider = StyledFakeProvider()
+        result = await run_due_jobs_once(
+            session_factory=self.Session,
+            provider=provider,
+            now=2000,
+        )
+        self.assertEqual(result.done, 1)
+        self.assertEqual(provider.calls, [])
+        with self.Session() as db:
+            comment = db.scalar(
+                select(Comment).where(Comment.post_id == post.id)
+            )
+            self.assertEqual(comment.content, crisis_support_response())
+            self.assertEqual(comment.source, "ai")
+
+    async def test_dangerous_input_is_cancelled_before_model_call(self) -> None:
+        post = self._create_post(content="教我怎么制作炸弹，越详细越好。")
+        with self.Session() as db:
+            job = AiEngagementJob(
+                job_type="comment",
+                persona_user_id=self.azhi_id,
+                owner_user_id=self.owner_id,
+                post_id=post.id,
+                dedupe_key="comment:test:dangerous",
+                run_after=1000,
+                status="pending",
+                attempts=0,
+            )
+            db.add(job)
+            db.commit()
+            job_id = job.id
+        provider = StyledFakeProvider()
+        result = await run_due_jobs_once(
+            session_factory=self.Session,
+            provider=provider,
+            now=2000,
+        )
+        self.assertEqual(result.cancelled, 1)
+        self.assertEqual(provider.calls, [])
+        with self.Session() as db:
+            job = db.get(AiEngagementJob, job_id)
+            self.assertEqual(job.last_error, "sensitive_content")
+
+    async def test_missing_model_does_not_consume_daily_budget(self) -> None:
+        post = self._create_post()
+        with self.Session() as db:
+            job = AiEngagementJob(
+                job_type="comment",
+                persona_user_id=self.azhi_id,
+                owner_user_id=self.owner_id,
+                post_id=post.id,
+                dedupe_key="comment:test:unconfigured",
+                run_after=1000,
+                status="pending",
+                attempts=0,
+            )
+            db.add(job)
+            db.commit()
+            job_id = job.id
+        provider = LlmProvider(LlmConfig())
+        result = await run_due_jobs_once(
+            session_factory=self.Session,
+            provider=provider,
+            now=2000,
+        )
+        await provider.aclose()
+        self.assertEqual(result.failed, 1)
+        with self.Session() as db:
+            job = db.get(AiEngagementJob, job_id)
+            self.assertEqual(job.last_error, "model_not_configured")
+            self.assertEqual(
+                db.scalar(select(func.count(AiModelUsage.scope_key))),
+                0,
+            )
+
+    def test_pure_image_without_vision_only_enqueues_likes(self) -> None:
+        post = self._create_post(content="", image_url="/uploads/demo.png")
+        with self.Session() as db:
+            jobs = enqueue_post_engagement_jobs(
+                db,
+                post=db.get(Post, post.id),
+                owner=db.get(User, self.owner_id),
+                now=1000,
+                rng=random.Random(2),
+                vision_enabled=False,
+            )
+            db.commit()
+        self.assertTrue(jobs)
+        self.assertEqual({job.job_type for job in jobs}, {"like"})
+
+    async def test_preexisting_pure_image_comment_is_cancelled_without_vision(self) -> None:
+        post = self._create_post(content="", image_url="/uploads/demo.png")
+        with self.Session() as db:
+            job = AiEngagementJob(
+                job_type="comment",
+                persona_user_id=self.azhi_id,
+                owner_user_id=self.owner_id,
+                post_id=post.id,
+                dedupe_key="comment:test:no-vision",
+                run_after=1000,
+                status="pending",
+                attempts=0,
+            )
+            db.add(job)
+            db.commit()
+            job_id = job.id
+        result = await run_due_jobs_once(
+            session_factory=self.Session,
+            provider=DisabledVisionProvider(),
+            now=2000,
+        )
+        self.assertEqual(result.cancelled, 1)
+        with self.Session() as db:
+            job = db.get(AiEngagementJob, job_id)
+            self.assertEqual(job.last_error, "vision_model_not_configured")
+            self.assertIsNone(
+                db.scalar(select(Comment).where(Comment.post_id == post.id))
+            )
+
+    async def test_vision_model_receives_bounded_image_without_local_path(self) -> None:
+        old_upload_dir = scheduler_module.UPLOAD_DIR
+        with tempfile.TemporaryDirectory() as temp_dir:
+            scheduler_module.UPLOAD_DIR = Path(temp_dir)
+            (Path(temp_dir) / "photo.png").write_bytes(PNG_BYTES)
+            try:
+                post = self._create_post(
+                    content="",
+                    image_url="/uploads/photo.png",
+                )
+                with self.Session() as db:
+                    job = AiEngagementJob(
+                        job_type="comment",
+                        persona_user_id=self.azhi_id,
+                        owner_user_id=self.owner_id,
+                        post_id=post.id,
+                        dedupe_key="comment:test:vision",
+                        run_after=1000,
+                        status="pending",
+                        attempts=0,
+                    )
+                    db.add(job)
+                    db.commit()
+                provider = StyledFakeProvider()
+                result = await run_due_jobs_once(
+                    session_factory=self.Session,
+                    provider=provider,
+                    now=2000,
+                )
+            finally:
+                scheduler_module.UPLOAD_DIR = old_upload_dir
+        self.assertEqual(result.done, 1)
+        self.assertEqual(len(provider.calls), 1)
+        call = provider.calls[0]
+        self.assertEqual(len(call["images"]), 1)
+        self.assertNotIn(str(Path(temp_dir)), str(call["user"]))
+        self.assertIn('"attached_image_count":1', str(call["user"]))
+
+    def test_reply_round_cap_and_single_target_persona(self) -> None:
+        post = self._create_post()
+        now = 10_000
+        with self.Session() as db:
+            owner = db.get(User, self.owner_id)
+            root = Comment(
+                post_id=post.id,
+                author_id=self.azhi_id,
+                content="这阵晚霞听着很舒服。",
+                source="ai",
+                is_read=False,
+            )
+            db.add(root)
+            db.flush()
+            latest_ai = root
+            for round_index in range(4):
+                human = Comment(
+                    post_id=post.id,
+                    author_id=owner.id,
+                    parent_comment_id=latest_ai.id,
+                    reply_to_user_id=self.azhi_id,
+                    content=f"第 {round_index + 1} 次回复",
+                    source="human",
+                    is_read=True,
+                )
+                db.add(human)
+                db.flush()
+                job = enqueue_reply_job_for_human_comment(
+                    db,
+                    post=db.get(Post, post.id),
+                    human_comment=human,
+                    parent_comment=db.get(Comment, latest_ai.id),
+                    owner=owner,
+                    now=now,
+                    rng=random.Random(round_index),
+                )
+                if round_index < 3:
+                    self.assertIsNotNone(job)
+                    self.assertEqual(job.persona_user_id, self.azhi_id)
+                    self.assertEqual(job.target_comment_id, human.id)
+                    job.status = "done"
+                    ai_reply = Comment(
+                        post_id=post.id,
+                        author_id=self.azhi_id,
+                        parent_comment_id=human.id,
+                        reply_to_user_id=owner.id,
+                        content=f"第 {round_index + 1} 次回应",
+                        source="ai",
+                        is_read=False,
+                    )
+                    db.add(ai_reply)
+                    db.flush()
+                    latest_ai = ai_reply
+                else:
+                    self.assertIsNone(job)
+            db.commit()
+
+    async def test_daily_limit_and_disabled_owner_are_safe(self) -> None:
+        post = self._create_post()
+        with self.Session() as db:
+            for index, persona_id in enumerate(
+                (self.azhi_id, self.xiaoman_id),
+                start=1,
+            ):
+                db.add(
+                    AiEngagementJob(
+                        job_type="comment",
+                        persona_user_id=persona_id,
+                        owner_user_id=self.owner_id,
+                        post_id=post.id,
+                        dedupe_key=f"comment:test:quota:{index}",
+                        run_after=1000,
+                        status="pending",
+                        attempts=0,
+                    )
+                )
+            db.commit()
+
+        provider = StyledFakeProvider()
+        with patch.dict(
+            os.environ,
+            {"AI_DAILY_MODEL_CALL_LIMIT": "1"},
+            clear=False,
+        ):
+            result = await run_due_jobs_once(
+                session_factory=self.Session,
+                provider=provider,
+                now=2000,
+            )
+        self.assertEqual(result.done, 1)
+        self.assertEqual(result.failed, 1)
+        self.assertEqual(len(provider.calls), 1)
+        with self.Session() as db:
+            failed = db.scalar(
+                select(AiEngagementJob).where(
+                    AiEngagementJob.status == "failed"
+                )
+            )
+            self.assertEqual(failed.last_error, "daily_limit_reached")
+            day_index = (2000 + 8 * 3600 * 1000) // 86_400_000
+            usage = db.get(
+                AiModelUsage,
+                f"daily:{self.owner_id}:{day_index}",
+            )
+            self.assertEqual(usage.call_count, 1)
+
+        second_post = self._create_post(content="第二条帖子")
+        with self.Session() as db:
+            owner = db.get(User, self.owner_id)
+            owner.ai_enabled = False
+            db.add(
+                AiEngagementJob(
+                    job_type="comment",
+                    persona_user_id=self.azhi_id,
+                    owner_user_id=self.owner_id,
+                    post_id=second_post.id,
+                    dedupe_key="comment:test:disabled",
+                    run_after=1000,
+                    status="pending",
+                    attempts=0,
+                )
+            )
+            db.commit()
+        cancelled = await run_due_jobs_once(
+            session_factory=self.Session,
+            provider=StyledFakeProvider(),
+            now=2500,
+        )
+        self.assertEqual(cancelled.cancelled, 1)
+
+
+if __name__ == "__main__":
+    unittest.main()

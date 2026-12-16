@@ -458,6 +458,28 @@ class AiEngagementJob(Base):
     )
 
 
+class AiModelUsage(Base):
+    """Persistent daily/per-post budget counter; deliberately has no user FK."""
+
+    __tablename__ = "ai_model_usage"
+    __table_args__ = (
+        CheckConstraint("call_count >= 0", name="ck_ai_model_usage_call_count"),
+    )
+
+    scope_key: Mapped[str] = mapped_column(String(255), primary_key=True)
+    call_count: Mapped[int] = mapped_column(
+        Integer,
+        nullable=False,
+        default=0,
+        server_default=text("0"),
+    )
+    updated_at: Mapped[int] = mapped_column(
+        BigInteger,
+        nullable=False,
+        default=now_ms,
+    )
+
+
 class PostLike(Base):
     __tablename__ = "post_likes"
     __table_args__ = (

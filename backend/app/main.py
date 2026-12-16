@@ -1,9 +1,11 @@
+import asyncio
 from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 
+from .ai.scheduler import run_ai_scheduler, scheduler_is_enabled
 from .database import init_db
 from .routers.auth import router as auth_router
 from .routers.auth import users_router
@@ -17,7 +19,30 @@ from .schemas import ErrorResponse, HealthResponse
 @asynccontextmanager
 async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     init_db()
-    yield
+    stop_event: asyncio.Event | None = None
+    scheduler_task: asyncio.Task[None] | None = None
+    if scheduler_is_enabled():
+        stop_event = asyncio.Event()
+        scheduler_task = asyncio.create_task(
+            run_ai_scheduler(stop_event),
+            name="ai-job-scheduler",
+        )
+    try:
+        yield
+    finally:
+        if stop_event is not None and scheduler_task is not None:
+            stop_event.set()
+            try:
+                await asyncio.wait_for(asyncio.shield(scheduler_task), timeout=5)
+            except TimeoutError:
+                scheduler_task.cancel()
+                with suppress(asyncio.CancelledError):
+                    await scheduler_task
+            except asyncio.CancelledError:
+                scheduler_task.cancel()
+                with suppress(asyncio.CancelledError):
+                    await scheduler_task
+                raise
 
 
 app = FastAPI(
@@ -28,7 +53,7 @@ app = FastAPI(
         "with likes, unread interactions, private comment threads, AI residents "
         "and engagement jobs."
     ),
-    version="0.7.0",
+    version="0.8.0",
     lifespan=lifespan,
 )
 

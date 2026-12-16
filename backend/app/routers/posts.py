@@ -7,6 +7,10 @@ from fastapi import APIRouter, Depends, Path, Response, status
 from sqlalchemy import MetaData, Table, delete, func, inspect, select
 from sqlalchemy.orm import Session as OrmSession, joinedload, selectinload
 
+from ..ai.jobs import (
+    enqueue_post_engagement_jobs,
+    enqueue_reply_job_for_human_comment,
+)
 from ..database import get_db
 from ..errors import APIError
 from ..image_files import InvalidImageError, inspect_image
@@ -331,6 +335,21 @@ def create_post(
         images=images,
     )
     db.add(post)
+    db.flush()
+    try:
+        with db.begin_nested():
+            enqueue_post_engagement_jobs(
+                db,
+                post=post,
+                owner=auth_session.user,
+            )
+    except Exception as error:
+        # AI scheduling/cost configuration must never make publishing fail.
+        logger.warning(
+            "Failed to enqueue AI jobs for post %s (%s)",
+            post.id,
+            type(error).__name__,
+        )
     db.commit()
     return serialize_post(post, 0, 0, 0)
 
@@ -487,6 +506,24 @@ def create_post_comment(
         is_read=True,
     )
     db.add(comment)
+    db.flush()
+    if parent is not None and parent.author.account_type == "ai":
+        try:
+            with db.begin_nested():
+                enqueue_reply_job_for_human_comment(
+                    db,
+                    post=post,
+                    human_comment=comment,
+                    parent_comment=parent,
+                    owner=auth_session.user,
+                )
+        except Exception as error:
+            # Saving the user's reply must not depend on AI job scheduling.
+            logger.warning(
+                "Failed to enqueue AI reply for comment %s (%s)",
+                comment.id,
+                type(error).__name__,
+            )
     db.commit()
     return serialize_comment(comment)
 
