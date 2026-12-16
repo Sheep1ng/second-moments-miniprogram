@@ -56,5 +56,11 @@ def get_current_session(
     )
     if auth_session is None:
         raise APIError(401, "INVALID_TOKEN", "登录状态已失效，请重新登录")
+    if auth_session.user.account_type != "human":
+        raise APIError(
+            403,
+            "ACCOUNT_NOT_LOGINABLE",
+            "AI 居民账号不能登录或调用用户接口",
+        )
 
     return auth_session

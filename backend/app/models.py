@@ -6,8 +6,11 @@ from sqlalchemy import (
     BigInteger,
     Boolean,
     CheckConstraint,
+    Float,
     ForeignKey,
     Index,
+    Integer,
+    JSON,
     String,
     Text,
     UniqueConstraint,
@@ -32,6 +35,12 @@ class User(Base):
         CheckConstraint(
             "account_type IN ('human', 'ai')",
             name="ck_users_account_type",
+        ),
+        Index(
+            "uq_users_ai_nickname_normalized",
+            "nickname_normalized",
+            unique=True,
+            sqlite_where=text("account_type = 'ai'"),
         ),
     )
 
@@ -96,6 +105,24 @@ class User(Base):
         passive_deletes=True,
         foreign_keys="Notification.actor_user_id",
     )
+    ai_persona_profile: Mapped["AiPersonaProfile | None"] = relationship(
+        back_populates="user",
+        uselist=False,
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+    )
+    assigned_ai_jobs: Mapped[list["AiEngagementJob"]] = relationship(
+        back_populates="persona_user",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+        foreign_keys="AiEngagementJob.persona_user_id",
+    )
+    owned_ai_jobs: Mapped[list["AiEngagementJob"]] = relationship(
+        back_populates="owner_user",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+        foreign_keys="AiEngagementJob.owner_user_id",
+    )
 
 
 class Session(Base):
@@ -133,6 +160,77 @@ class PendingRegistration(Base):
     created_at: Mapped[int] = mapped_column(BigInteger, nullable=False, default=now_ms)
 
 
+class AiPersonaProfile(Base):
+    __tablename__ = "ai_persona_profiles"
+    __table_args__ = (
+        CheckConstraint(
+            "like_probability >= 0 AND like_probability <= 1",
+            name="ck_ai_persona_profiles_like_probability",
+        ),
+        CheckConstraint(
+            "comment_probability >= 0 AND comment_probability <= 1",
+            name="ck_ai_persona_profiles_comment_probability",
+        ),
+        CheckConstraint(
+            "min_delay_seconds >= 0",
+            name="ck_ai_persona_profiles_min_delay",
+        ),
+        CheckConstraint(
+            "max_delay_seconds >= min_delay_seconds",
+            name="ck_ai_persona_profiles_delay_range",
+        ),
+    )
+
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+    persona_key: Mapped[str] = mapped_column(
+        String(64),
+        nullable=False,
+        unique=True,
+        index=True,
+    )
+    bio: Mapped[str] = mapped_column(Text, nullable=False)
+    personality: Mapped[str] = mapped_column(Text, nullable=False)
+    interests_json: Mapped[list[str]] = mapped_column(JSON, nullable=False)
+    tone: Mapped[str] = mapped_column(Text, nullable=False)
+    system_prompt: Mapped[str] = mapped_column(Text, nullable=False)
+    active_hours_json: Mapped[list[dict[str, str]]] = mapped_column(
+        JSON,
+        nullable=False,
+    )
+    like_probability: Mapped[float] = mapped_column(Float, nullable=False)
+    comment_probability: Mapped[float] = mapped_column(Float, nullable=False)
+    min_delay_seconds: Mapped[int] = mapped_column(
+        Integer,
+        nullable=False,
+        default=10,
+        server_default=text("10"),
+    )
+    max_delay_seconds: Mapped[int] = mapped_column(
+        Integer,
+        nullable=False,
+        default=45,
+        server_default=text("45"),
+    )
+    enabled: Mapped[bool] = mapped_column(
+        Boolean,
+        nullable=False,
+        default=True,
+        server_default=true(),
+    )
+    created_at: Mapped[int] = mapped_column(BigInteger, nullable=False, default=now_ms)
+    updated_at: Mapped[int] = mapped_column(
+        BigInteger,
+        nullable=False,
+        default=now_ms,
+        onupdate=now_ms,
+    )
+
+    user: Mapped[User] = relationship(back_populates="ai_persona_profile")
+
+
 class Post(Base):
     __tablename__ = "posts"
 
@@ -163,6 +261,11 @@ class Post(Base):
         passive_deletes=True,
     )
     notifications: Mapped[list["Notification"]] = relationship(
+        back_populates="post",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+    )
+    ai_engagement_jobs: Mapped[list["AiEngagementJob"]] = relationship(
         back_populates="post",
         cascade="all, delete-orphan",
         passive_deletes=True,
@@ -253,6 +356,105 @@ class Comment(Base):
         back_populates="comment",
         cascade="all, delete-orphan",
         passive_deletes=True,
+    )
+    targeted_ai_jobs: Mapped[list["AiEngagementJob"]] = relationship(
+        back_populates="target_comment",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+    )
+
+
+class AiEngagementJob(Base):
+    __tablename__ = "ai_engagement_jobs"
+    __table_args__ = (
+        CheckConstraint(
+            "job_type IN ('like', 'comment', 'reply')",
+            name="ck_ai_engagement_jobs_job_type",
+        ),
+        CheckConstraint(
+            "status IN ('pending', 'running', 'done', 'failed', 'cancelled')",
+            name="ck_ai_engagement_jobs_status",
+        ),
+        CheckConstraint(
+            "attempts >= 0",
+            name="ck_ai_engagement_jobs_attempts",
+        ),
+        CheckConstraint(
+            "("
+            "job_type = 'reply' AND target_comment_id IS NOT NULL"
+            ") OR ("
+            "job_type IN ('like', 'comment') AND target_comment_id IS NULL"
+            ")",
+            name="ck_ai_engagement_jobs_target_comment",
+        ),
+        Index(
+            "ix_ai_engagement_jobs_status_run_after",
+            "status",
+            "run_after",
+        ),
+        Index(
+            "ix_ai_engagement_jobs_post_status",
+            "post_id",
+            "status",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    job_type: Mapped[str] = mapped_column(String(16), nullable=False)
+    persona_user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    owner_user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    post_id: Mapped[int] = mapped_column(
+        ForeignKey("posts.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    target_comment_id: Mapped[int | None] = mapped_column(
+        ForeignKey("comments.id", ondelete="CASCADE"),
+        nullable=True,
+        index=True,
+    )
+    dedupe_key: Mapped[str] = mapped_column(
+        String(255),
+        nullable=False,
+        unique=True,
+        index=True,
+    )
+    run_after: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    status: Mapped[str] = mapped_column(
+        String(16),
+        nullable=False,
+        default="pending",
+        server_default=text("'pending'"),
+    )
+    attempts: Mapped[int] = mapped_column(
+        Integer,
+        nullable=False,
+        default=0,
+        server_default=text("0"),
+    )
+    last_error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[int] = mapped_column(BigInteger, nullable=False, default=now_ms)
+    finished_at: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+
+    persona_user: Mapped[User] = relationship(
+        back_populates="assigned_ai_jobs",
+        foreign_keys=[persona_user_id],
+    )
+    owner_user: Mapped[User] = relationship(
+        back_populates="owned_ai_jobs",
+        foreign_keys=[owner_user_id],
+    )
+    post: Mapped[Post] = relationship(back_populates="ai_engagement_jobs")
+    target_comment: Mapped[Comment | None] = relationship(
+        back_populates="targeted_ai_jobs"
     )
 
 

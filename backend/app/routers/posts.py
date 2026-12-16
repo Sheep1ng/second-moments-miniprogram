@@ -63,6 +63,7 @@ def serialize_post(
             id=post.author.id,
             nickname=post.author.nickname,
             avatar_url=post.author.avatar_url,
+            is_ai=post.author.account_type == "ai",
         ),
         content=post.content,
         images=[
@@ -83,13 +84,10 @@ def serialize_post(
 
 
 def serialize_comment(comment: Comment) -> CommentResponse:
-    is_ai = comment.source == "ai"
+    is_ai = comment.author.account_type == "ai"
     reply_to_user = None
     if comment.reply_to_user is not None:
-        reply_to_is_ai = (
-            comment.parent_comment is not None
-            and comment.parent_comment.source == "ai"
-        )
+        reply_to_is_ai = comment.reply_to_user.account_type == "ai"
         reply_to_user = CommentAuthorResponse(
             id=comment.reply_to_user.id,
             nickname=comment.reply_to_user.nickname,

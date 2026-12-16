@@ -60,7 +60,8 @@ def _sqlite_users_needs_nickname_migration(connection) -> bool:
         # PRAGMA index_list columns: seq, name, unique, origin, partial.
         index_name = str(index[1])
         is_unique = bool(index[2])
-        if not is_unique:
+        is_partial = bool(index[4]) if len(index) > 4 else False
+        if not is_unique or is_partial:
             continue
         escaped_name = index_name.replace('"', '""')
         columns = [
@@ -244,10 +245,35 @@ def _migrate_sqlite_comments_phase2() -> None:
         )
 
 
+def _ensure_sqlite_ai_nickname_uniqueness() -> None:
+    """Keep AI nicknames unique without reserving them from human accounts."""
+    if engine.dialect.name != "sqlite":
+        return
+
+    with engine.begin() as connection:
+        table_exists = connection.exec_driver_sql(
+            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'users'"
+        ).first()
+        if table_exists is None:
+            return
+        connection.exec_driver_sql(
+            "CREATE UNIQUE INDEX IF NOT EXISTS "
+            "uq_users_ai_nickname_normalized "
+            "ON users (nickname_normalized) "
+            "WHERE account_type = 'ai'"
+        )
+
+
 def init_db() -> None:
     from . import models  # noqa: F401
+    from .ai_residents import seed_ai_residents
 
     _migrate_sqlite_users_nickname_uniqueness()
     _migrate_sqlite_users_ai_fields()
     _migrate_sqlite_comments_phase2()
     Base.metadata.create_all(bind=engine)
+    _ensure_sqlite_ai_nickname_uniqueness()
+
+    with Session(bind=engine) as db:
+        seed_ai_residents(db)
+        db.commit()

@@ -101,12 +101,13 @@ def login(
     if not phone:
         raise APIError(400, "PHONE_REQUIRED", "请输入手机号")
 
-    user = db.scalar(
-        select(User).where(
-            User.phone == phone,
-            User.account_type == "human",
+    user = db.scalar(select(User).where(User.phone == phone))
+    if user is not None and user.account_type != "human":
+        raise APIError(
+            409,
+            "ACCOUNT_NOT_LOGINABLE",
+            "AI 居民账号不能通过手机号登录",
         )
-    )
     if user is not None:
         db.execute(delete(PendingRegistration).where(PendingRegistration.phone == phone))
         raw_token = add_login_session(db, user)

@@ -25,9 +25,10 @@ app = FastAPI(
     description=(
         "Second Moments mini program backend. "
         "Use /docs to exercise authentication, image uploads, private personal timelines "
-        "with likes, unread interactions, private comment threads and AI preferences."
+        "with likes, unread interactions, private comment threads, AI residents "
+        "and engagement jobs."
     ),
-    version="0.6.0",
+    version="0.7.0",
     lifespan=lifespan,
 )
 

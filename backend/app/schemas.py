@@ -89,6 +89,10 @@ class PostAuthorResponse(BaseModel):
     id: int
     nickname: str
     avatar_url: str = Field(alias="avatarUrl")
+    is_ai: bool = Field(
+        alias="isAi",
+        description="作者是否属于 AI 居民，由 users.account_type 判定。",
+    )
 
 
 class PostLikeAuthorResponse(BaseModel):
@@ -111,7 +115,7 @@ class CommentAuthorResponse(BaseModel):
     avatar_url: str = Field(alias="avatarUrl")
     is_ai: bool = Field(
         alias="isAi",
-        description="评论作者是否属于 AI；当前由评论 source 判定。",
+        description="评论作者是否属于 AI 居民，由 users.account_type 判定。",
     )
 
 
