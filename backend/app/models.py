@@ -2,7 +2,18 @@ from __future__ import annotations
 
 import time
 
-from sqlalchemy import BigInteger, ForeignKey, Index, String, Text, UniqueConstraint
+from sqlalchemy import (
+    BigInteger,
+    Boolean,
+    CheckConstraint,
+    ForeignKey,
+    Index,
+    String,
+    Text,
+    UniqueConstraint,
+    false,
+    text,
+)
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .database import Base
@@ -47,6 +58,7 @@ class User(Base):
         back_populates="author",
         cascade="all, delete-orphan",
         passive_deletes=True,
+        foreign_keys="Comment.author_id",
     )
 
 
@@ -134,6 +146,7 @@ class PostImage(Base):
 class Comment(Base):
     __tablename__ = "comments"
     __table_args__ = (
+        CheckConstraint("source IN ('human', 'ai')", name="ck_comments_source"),
         Index("ix_comments_post_created", "post_id", "created_at"),
     )
 
@@ -147,8 +160,46 @@ class Comment(Base):
         nullable=False,
         index=True,
     )
+    parent_comment_id: Mapped[int | None] = mapped_column(
+        ForeignKey("comments.id", ondelete="CASCADE"),
+        nullable=True,
+        index=True,
+    )
+    reply_to_user_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
     content: Mapped[str] = mapped_column(Text, nullable=False)
+    source: Mapped[str] = mapped_column(
+        String(16),
+        nullable=False,
+        default="human",
+        server_default=text("'human'"),
+    )
+    is_read: Mapped[bool] = mapped_column(
+        Boolean,
+        nullable=False,
+        default=False,
+        server_default=false(),
+    )
     created_at: Mapped[int] = mapped_column(BigInteger, nullable=False, default=now_ms)
 
     post: Mapped[Post] = relationship(back_populates="comments")
-    author: Mapped[User] = relationship(back_populates="comments")
+    author: Mapped[User] = relationship(
+        back_populates="comments",
+        foreign_keys=[author_id],
+    )
+    parent_comment: Mapped[Comment | None] = relationship(
+        remote_side=[id],
+        back_populates="replies",
+        foreign_keys=[parent_comment_id],
+    )
+    replies: Mapped[list[Comment]] = relationship(
+        back_populates="parent_comment",
+        foreign_keys=[parent_comment_id],
+        passive_deletes=True,
+    )
+    reply_to_user: Mapped[User | None] = relationship(
+        foreign_keys=[reply_to_user_id],
+    )

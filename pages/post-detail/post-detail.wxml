@@ -77,11 +77,118 @@
         class="detail-delete-button"
         hover-class="detail-delete-button-hover"
         loading="{{isDeleting}}"
-        disabled="{{isDeleting}}"
+        disabled="{{isDeleting || isSubmittingComment}}"
         bindtap="onDeletePost"
       >
         {{isDeleting ? '正在删除' : '删除这条朋友圈'}}
       </button>
+    </view>
+
+    <view wx:if="{{post && !isNotFound}}" class="comments-card">
+      <view class="comments-header">
+        <view>
+          <text class="comments-kicker">COMMENTS</text>
+          <text class="comments-title">评论与回复</text>
+        </view>
+        <text class="comments-total">{{post.commentCount}} 条</text>
+      </view>
+
+      <view wx:if="{{commentsLoading && !hasLoadedComments}}" class="comments-loading">
+        <view class="comment-skeleton">
+          <view class="comment-skeleton-avatar"></view>
+          <view class="comment-skeleton-copy">
+            <view class="comment-skeleton-line comment-skeleton-short"></view>
+            <view class="comment-skeleton-line"></view>
+          </view>
+        </view>
+        <view class="comment-skeleton">
+          <view class="comment-skeleton-avatar"></view>
+          <view class="comment-skeleton-copy">
+            <view class="comment-skeleton-line comment-skeleton-short"></view>
+            <view class="comment-skeleton-line"></view>
+          </view>
+        </view>
+      </view>
+
+      <view wx:elif="{{commentsError && !hasLoadedComments}}" class="comments-state">
+        <text class="comments-state-title">评论暂时没有加载出来</text>
+        <text class="comments-state-message">{{commentsError}}</text>
+        <button class="comments-retry-button" bindtap="onRetryComments">重新加载评论</button>
+      </view>
+
+      <view wx:elif="{{hasLoadedComments && comments.length === 0}}" class="comments-empty">
+        <text class="comments-empty-title">还没有评论</text>
+        <text class="comments-empty-message">写下第一条评论，或从下方向对方发出回复。</text>
+      </view>
+
+      <block wx:else>
+        <view wx:if="{{commentsError}}" class="comments-inline-error">
+          <text>{{commentsError}}</text>
+          <text class="comments-inline-retry" bindtap="onRetryComments">重试</text>
+        </view>
+
+        <view class="comment-list">
+          <view
+            wx:for="{{comments}}"
+            wx:key="id"
+            class="comment-item {{item.isReply ? 'comment-item-reply' : ''}}"
+            data-id="{{item.id}}"
+            hover-class="comment-item-hover"
+            bindtap="onSelectReply"
+          >
+            <image class="comment-avatar" src="{{item.authorAvatar}}" mode="aspectFill"></image>
+            <view class="comment-main">
+              <view class="comment-name-row">
+                <text class="comment-nickname">{{item.author.nickname}}</text>
+                <text wx:if="{{item.isAi}}" class="comment-ai-badge">AI 居民</text>
+                <text wx:if="{{item.replyLabel}}" class="comment-reply-label">{{item.replyLabel}}</text>
+              </view>
+              <text class="comment-content">{{item.content}}</text>
+              <view class="comment-footer">
+                <text class="comment-time">{{item.displayTime}}</text>
+                <text
+                  class="comment-reply-action"
+                  data-id="{{item.id}}"
+                  catchtap="onSelectReply"
+                >回复</text>
+              </view>
+            </view>
+          </view>
+        </view>
+        <view id="comments-end"></view>
+      </block>
+    </view>
+
+    <view wx:if="{{post && !isNotFound}}" class="comment-composer">
+      <view wx:if="{{replyTarget}}" class="composer-reply">
+        <text class="composer-reply-text">正在回复 @{{replyTarget.nickname}}{{replyTarget.isAi ? '（AI 居民）' : ''}}</text>
+        <text class="composer-reply-cancel" bindtap="onCancelReply">取消回复</text>
+      </view>
+      <view class="composer-row">
+        <textarea
+          class="comment-textarea"
+          value="{{commentDraft}}"
+          placeholder="{{commentPlaceholder}}"
+          placeholder-class="comment-textarea-placeholder"
+          maxlength="{{maxCommentLength}}"
+          auto-height
+          focus="{{commentInputFocus}}"
+          disabled="{{isSubmittingComment}}"
+          cursor-spacing="24"
+          confirm-type="send"
+          show-confirm-bar="{{false}}"
+          bindinput="onCommentInput"
+          bindblur="onCommentBlur"
+          bindconfirm="onSubmitComment"
+        ></textarea>
+        <button
+          class="comment-send-button"
+          hover-class="comment-send-button-hover"
+          loading="{{isSubmittingComment}}"
+          disabled="{{isSubmittingComment || !canSubmitComment}}"
+          bindtap="onSubmitComment"
+        >{{isSubmittingComment ? '发送中' : '发送'}}</button>
+      </view>
     </view>
   </block>
 </view>

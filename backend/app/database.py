@@ -148,8 +148,62 @@ def _migrate_sqlite_users_nickname_uniqueness() -> None:
         raw_connection.close()
 
 
+def _migrate_sqlite_comments_phase2() -> None:
+    """Add comment threading and AI metadata columns to an existing SQLite DB."""
+    if engine.dialect.name != "sqlite":
+        return
+
+    with engine.begin() as connection:
+        table_exists = connection.exec_driver_sql(
+            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'comments'"
+        ).first()
+        if table_exists is None:
+            return
+
+        columns = {
+            str(row[1])
+            for row in connection.exec_driver_sql(
+                "PRAGMA table_info('comments')"
+            ).fetchall()
+        }
+        additions = (
+            (
+                "parent_comment_id",
+                "ALTER TABLE comments ADD COLUMN parent_comment_id INTEGER "
+                "REFERENCES comments (id) ON DELETE CASCADE",
+            ),
+            (
+                "reply_to_user_id",
+                "ALTER TABLE comments ADD COLUMN reply_to_user_id INTEGER "
+                "REFERENCES users (id) ON DELETE SET NULL",
+            ),
+            (
+                "source",
+                "ALTER TABLE comments ADD COLUMN source VARCHAR(16) NOT NULL "
+                "DEFAULT 'human' CHECK (source IN ('human', 'ai'))",
+            ),
+            (
+                "is_read",
+                "ALTER TABLE comments ADD COLUMN is_read BOOLEAN NOT NULL DEFAULT 0",
+            ),
+        )
+        for column_name, statement in additions:
+            if column_name not in columns:
+                connection.exec_driver_sql(statement)
+
+        connection.exec_driver_sql(
+            "CREATE INDEX IF NOT EXISTS ix_comments_parent_comment_id "
+            "ON comments (parent_comment_id)"
+        )
+        connection.exec_driver_sql(
+            "CREATE INDEX IF NOT EXISTS ix_comments_reply_to_user_id "
+            "ON comments (reply_to_user_id)"
+        )
+
+
 def init_db() -> None:
     from . import models  # noqa: F401
 
     _migrate_sqlite_users_nickname_uniqueness()
+    _migrate_sqlite_comments_phase2()
     Base.metadata.create_all(bind=engine)

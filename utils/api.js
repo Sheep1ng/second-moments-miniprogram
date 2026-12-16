@@ -337,6 +337,23 @@ function deletePost(postId) {
   })
 }
 
+function getComments(postId) {
+  return request({
+    path: `/api/me/posts/${postId}/comments`
+  })
+}
+
+function addComment(postId, content, parentCommentId = null) {
+  return request({
+    path: `/api/me/posts/${postId}/comments`,
+    method: 'POST',
+    data: {
+      content,
+      parentCommentId: parentCommentId || null
+    }
+  })
+}
+
 function getErrorMessage(error) {
   if (error && error.message) {
     return error.message
@@ -358,5 +375,7 @@ module.exports = {
   uploadImage,
   getPostDetail,
   deletePost,
+  getComments,
+  addComment,
   getErrorMessage
 }

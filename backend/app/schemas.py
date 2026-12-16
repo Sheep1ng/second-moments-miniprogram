@@ -80,6 +80,18 @@ class PostAuthorResponse(BaseModel):
     avatar_url: str = Field(alias="avatarUrl")
 
 
+class CommentAuthorResponse(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    id: int
+    nickname: str
+    avatar_url: str = Field(alias="avatarUrl")
+    is_ai: bool = Field(
+        alias="isAi",
+        description="评论作者是否属于 AI；当前由评论 source 判定。",
+    )
+
+
 class PostImageResponse(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
@@ -120,6 +132,35 @@ class PostCreateRequest(BaseModel):
     images: list[PostImageCreateRequest] = Field(
         default_factory=list,
         description="按展示顺序提交的上传图片，最多 3 张。",
+    )
+
+
+class CommentResponse(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    id: int
+    post_id: int = Field(alias="postId")
+    author: CommentAuthorResponse
+    parent_comment_id: int | None = Field(alias="parentCommentId")
+    reply_to_user_id: int | None = Field(alias="replyToUserId")
+    reply_to_user: CommentAuthorResponse | None = Field(alias="replyToUser")
+    content: str
+    source: Literal["human", "ai"]
+    is_read: bool = Field(alias="isRead")
+    created_at: int = Field(alias="createdAt")
+
+
+class CommentCreateRequest(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    content: str = Field(
+        description="评论或回复内容；提交前会去除首尾空白。",
+    )
+    parent_comment_id: int | None = Field(
+        default=None,
+        gt=0,
+        alias="parentCommentId",
+        description="被回复评论 ID；为空时创建顶层评论。",
     )
 
 

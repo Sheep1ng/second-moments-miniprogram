@@ -9,6 +9,7 @@ module.exports = {
   maxNicknameLength: 16,
   maxPostContentLength: 1000,
   maxPostImages: 3,
+  maxCommentLength: 500,
   maxImageSizeBytes: 5 * 1024 * 1024,
   uploadTimeout: 30000
 }

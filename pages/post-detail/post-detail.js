@@ -3,6 +3,44 @@ const session = require('../../utils/session')
 const config = require('../../config')
 const { formatRelativeTime } = require('../../utils/util')
 
+const DEFAULT_COMMENT_PLACEHOLDER = '写下你的评论…'
+
+function normalizeComments(rawComments) {
+  return (Array.isArray(rawComments) ? rawComments : [])
+    .map(comment => {
+      const author = comment.author || {}
+      const replyToUser = comment.replyToUser || null
+      const authorNickname = author.nickname || '未知用户'
+      const replyToNickname = replyToUser
+        ? replyToUser.nickname || '未知用户'
+        : ''
+      const isAi =
+        comment.source === 'ai' || Boolean(author.isAi)
+
+      return Object.assign({}, comment, {
+        author: Object.assign({}, author, {
+          nickname: authorNickname
+        }),
+        authorAvatar: api.resolveAssetUrl(author.avatarUrl),
+        replyToUser: replyToUser
+          ? Object.assign({}, replyToUser, {
+              nickname: replyToNickname
+            })
+          : null,
+        isAi,
+        isReply: Boolean(comment.parentCommentId),
+        replyLabel: comment.parentCommentId
+          ? `回复 @${replyToNickname || '原评论'}`
+          : '',
+        displayTime: formatRelativeTime(comment.createdAt)
+      })
+    })
+    .sort((left, right) => {
+      const timeDiff = Number(left.createdAt) - Number(right.createdAt)
+      return timeDiff || Number(left.id) - Number(right.id)
+    })
+}
+
 Page({
   data: {
     pageTitle: '朋友圈详情',
@@ -15,7 +53,18 @@ Page({
     isLoadingPost: false,
     postError: '',
     isNotFound: false,
-    isDeleting: false
+    isDeleting: false,
+    comments: [],
+    commentsLoading: false,
+    hasLoadedComments: false,
+    commentsError: '',
+    commentDraft: '',
+    commentPlaceholder: DEFAULT_COMMENT_PLACEHOLDER,
+    replyTarget: null,
+    commentInputFocus: false,
+    canSubmitComment: false,
+    isSubmittingComment: false,
+    maxCommentLength: config.maxCommentLength
   },
 
   onLoad(options) {
@@ -49,7 +98,7 @@ Page({
         authStatus: 'ready',
         currentUser
       })
-      await this.loadPost()
+      await this.loadPage()
     } catch (error) {
       if (error.isAuthError) {
         return
@@ -61,18 +110,26 @@ Page({
     }
   },
 
-  async loadPost() {
-    if (this.data.isLoadingPost) {
-      return
-    }
+  async loadPage({ silent = false } = {}) {
+    await Promise.all([
+      this.loadPost({ silent }),
+      this.loadComments({ silent })
+    ])
+  },
 
+  async loadPost({ silent = false } = {}) {
+    const requestId = (this._postRequestId || 0) + 1
+    this._postRequestId = requestId
     this.setData({
-      isLoadingPost: true,
+      isLoadingPost: !silent,
       postError: '',
       isNotFound: false
     })
     try {
       const post = await api.getPostDetail(this.data.postId)
+      if (requestId !== this._postRequestId) {
+        return
+      }
       const images = (Array.isArray(post.images) ? post.images : []).map(
         image => {
           const previewHeight = Math.round(
@@ -97,7 +154,7 @@ Page({
         })
       })
     } catch (error) {
-      if (error.isAuthError) {
+      if (requestId !== this._postRequestId || error.isAuthError) {
         return
       }
       this.setData({
@@ -106,7 +163,39 @@ Page({
           error.statusCode === 404 || error.code === 'POST_NOT_FOUND'
       })
     } finally {
-      this.setData({ isLoadingPost: false })
+      if (requestId === this._postRequestId) {
+        this.setData({ isLoadingPost: false })
+      }
+    }
+  },
+
+  async loadComments({ silent = false } = {}) {
+    const requestId = (this._commentsRequestId || 0) + 1
+    this._commentsRequestId = requestId
+    this.setData({
+      commentsLoading: !silent,
+      commentsError: ''
+    })
+    try {
+      const rawComments = await api.getComments(this.data.postId)
+      if (requestId !== this._commentsRequestId) {
+        return
+      }
+      this.setData({
+        comments: normalizeComments(rawComments),
+        hasLoadedComments: true
+      })
+    } catch (error) {
+      if (requestId !== this._commentsRequestId || error.isAuthError) {
+        return
+      }
+      this.setData({
+        commentsError: api.getErrorMessage(error)
+      })
+    } finally {
+      if (requestId === this._commentsRequestId) {
+        this.setData({ commentsLoading: false })
+      }
     }
   },
 
@@ -115,7 +204,118 @@ Page({
   },
 
   onRetryPost() {
-    this.loadPost()
+    this.loadPage()
+  },
+
+  onRetryComments() {
+    this.loadComments()
+  },
+
+  onCommentInput(event) {
+    const commentDraft = event.detail.value || ''
+    this.setData({
+      commentDraft,
+      canSubmitComment:
+        !this.data.isSubmittingComment && Boolean(commentDraft.trim())
+    })
+  },
+
+  onCommentBlur() {
+    this.setData({ commentInputFocus: false })
+  },
+
+  onSelectReply(event) {
+    const commentId = Number(event.currentTarget.dataset.id)
+    const target = this.data.comments.find(
+      comment => Number(comment.id) === commentId
+    )
+    if (!target) {
+      return
+    }
+    const nickname = target.author.nickname || '未知用户'
+    this.setData({
+      replyTarget: {
+        id: target.id,
+        nickname,
+        isAi: target.isAi
+      },
+      commentPlaceholder: `回复 @${nickname}：`,
+      commentInputFocus: true
+    })
+  },
+
+  onCancelReply() {
+    this.setData({
+      replyTarget: null,
+      commentPlaceholder: DEFAULT_COMMENT_PLACEHOLDER,
+      commentInputFocus: false
+    })
+  },
+
+  async onSubmitComment() {
+    if (this.data.isSubmittingComment) {
+      return
+    }
+
+    const content = String(this.data.commentDraft || '').trim()
+    if (!content) {
+      wx.showToast({ title: '请输入评论内容', icon: 'none' })
+      return
+    }
+    if (content.length > this.data.maxCommentLength) {
+      wx.showToast({
+        title: `评论不能超过 ${this.data.maxCommentLength} 个字符`,
+        icon: 'none'
+      })
+      return
+    }
+
+    const replyTarget = this.data.replyTarget
+    this.setData({
+      isSubmittingComment: true,
+      canSubmitComment: false
+    })
+    try {
+      await api.addComment(
+        this.data.postId,
+        content,
+        replyTarget ? replyTarget.id : null
+      )
+      this.setData({
+        commentDraft: '',
+        replyTarget: null,
+        commentPlaceholder: DEFAULT_COMMENT_PLACEHOLDER,
+        commentInputFocus: false
+      })
+      await this.loadPage({ silent: true })
+
+      if (replyTarget && replyTarget.isAi) {
+        wx.showToast({
+          title: '回复已发送，对方可能会稍后回复',
+          icon: 'none',
+          duration: 2400
+        })
+      } else {
+        wx.showToast({
+          title: replyTarget ? '回复成功' : '评论成功',
+          icon: 'success'
+        })
+      }
+    } catch (error) {
+      if (error.isAuthError) {
+        return
+      }
+      wx.showToast({
+        title: api.getErrorMessage(error),
+        icon: 'none'
+      })
+    } finally {
+      const draft = String(this.data.commentDraft || '')
+      this.setData({
+        isSubmittingComment: false,
+        canSubmitComment: Boolean(draft.trim())
+      })
+    }
   },
 
   onPreviewImage(event) {
@@ -134,7 +334,7 @@ Page({
   },
 
   onDeletePost() {
-    if (this.data.isDeleting) {
+    if (this.data.isDeleting || this.data.isSubmittingComment) {
       return
     }
     const post = this.data.post

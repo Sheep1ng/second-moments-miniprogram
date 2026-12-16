@@ -12,6 +12,9 @@ from ..errors import APIError
 from ..image_files import InvalidImageError, inspect_image
 from ..models import Comment, Post, PostImage, Session as AuthSession
 from ..schemas import (
+    CommentAuthorResponse,
+    CommentCreateRequest,
+    CommentResponse,
     ErrorResponse,
     PostAuthorResponse,
     PostCreateRequest,
@@ -26,6 +29,7 @@ logger = logging.getLogger(__name__)
 
 MAX_POST_CONTENT_LENGTH = 1000
 MAX_POST_IMAGES = 3
+MAX_COMMENT_CONTENT_LENGTH = 500
 POST_DEPENDENT_TABLES = (
     "post_likes",
     "notifications",
@@ -55,6 +59,39 @@ def serialize_post(post: Post, comment_count: int) -> PostResponse:
         ],
         created_at=post.created_at,
         comment_count=comment_count,
+    )
+
+
+def serialize_comment(comment: Comment) -> CommentResponse:
+    is_ai = comment.source == "ai"
+    reply_to_user = None
+    if comment.reply_to_user is not None:
+        reply_to_is_ai = (
+            comment.parent_comment is not None
+            and comment.parent_comment.source == "ai"
+        )
+        reply_to_user = CommentAuthorResponse(
+            id=comment.reply_to_user.id,
+            nickname=comment.reply_to_user.nickname,
+            avatar_url=comment.reply_to_user.avatar_url,
+            is_ai=reply_to_is_ai,
+        )
+    return CommentResponse(
+        id=comment.id,
+        post_id=comment.post_id,
+        author=CommentAuthorResponse(
+            id=comment.author.id,
+            nickname=comment.author.nickname,
+            avatar_url=comment.author.avatar_url,
+            is_ai=is_ai,
+        ),
+        parent_comment_id=comment.parent_comment_id,
+        reply_to_user_id=comment.reply_to_user_id,
+        reply_to_user=reply_to_user,
+        content=comment.content,
+        source=comment.source,
+        is_read=comment.is_read,
+        created_at=comment.created_at,
     )
 
 
@@ -94,6 +131,22 @@ def get_post_row(
     if row is None:
         return None
     return row[0], int(row[1])
+
+
+def require_owned_post(
+    db: OrmSession,
+    post_id: int,
+    owner_user_id: int,
+) -> Post:
+    post = db.scalar(
+        select(Post).where(
+            Post.id == post_id,
+            Post.author_id == owner_user_id,
+        )
+    )
+    if post is None:
+        raise APIError(404, "POST_NOT_FOUND", "帖子不存在或已被删除")
+    return post
 
 
 def delete_post_dependent_rows(db: OrmSession, post_id: int) -> None:
@@ -263,6 +316,113 @@ def get_post_detail(
     if row is None:
         raise APIError(404, "POST_NOT_FOUND", "帖子不存在或已被删除")
     return serialize_post(row[0], row[1])
+
+
+@router.get(
+    "/posts/{post_id}/comments",
+    response_model=list[CommentResponse],
+    summary="获取我的朋友圈评论",
+    description=(
+        "只返回当前用户自己的朋友圈评论，按发布时间从旧到新排列。"
+        "回复通过 parentCommentId 和 replyToUser 表示直接回复关系；"
+        "author.isAi 表示评论作者是否属于 AI。"
+        "帖子不存在或属于其他用户时统一返回 404。"
+    ),
+    responses={
+        401: {"model": ErrorResponse, "description": "Token 无效或已注销"},
+        404: {"model": ErrorResponse, "description": "帖子不存在或不属于当前用户"},
+    },
+)
+def get_post_comments(
+    post_id: Annotated[int, Path(ge=1)],
+    auth_session: Annotated[AuthSession, Depends(get_current_session)],
+    db: Annotated[OrmSession, Depends(get_db)],
+) -> list[CommentResponse]:
+    require_owned_post(db, post_id, auth_session.user_id)
+    comments = db.scalars(
+        select(Comment)
+        .options(
+            joinedload(Comment.author),
+            joinedload(Comment.reply_to_user),
+            joinedload(Comment.parent_comment),
+        )
+        .where(Comment.post_id == post_id)
+        .order_by(Comment.created_at.asc(), Comment.id.asc())
+    ).all()
+    return [serialize_comment(comment) for comment in comments]
+
+
+@router.post(
+    "/posts/{post_id}/comments",
+    response_model=CommentResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="评论或回复我的朋友圈",
+    description=(
+        "只允许当前用户在自己的朋友圈下发表评论。"
+        "不传 parentCommentId 时创建顶层评论；传入时必须是同一条朋友圈下的评论。"
+        "当前阶段客户端评论统一由服务端记录为真人来源，不能由请求体伪造 AI 来源。"
+        "正文去除首尾空白后最多 500 个字符。"
+    ),
+    responses={
+        400: {"model": ErrorResponse, "description": "评论内容为空"},
+        401: {"model": ErrorResponse, "description": "Token 无效或已注销"},
+        404: {
+            "model": ErrorResponse,
+            "description": "帖子不存在、不属于当前用户或回复对象不存在",
+        },
+        422: {"model": ErrorResponse, "description": "评论内容或回复对象 ID 不合法"},
+    },
+)
+def create_post_comment(
+    post_id: Annotated[int, Path(ge=1)],
+    payload: CommentCreateRequest,
+    auth_session: Annotated[AuthSession, Depends(get_current_session)],
+    db: Annotated[OrmSession, Depends(get_db)],
+) -> CommentResponse:
+    post = require_owned_post(db, post_id, auth_session.user_id)
+
+    content = payload.content.strip()
+    if not content:
+        raise APIError(400, "COMMENT_CONTENT_REQUIRED", "请输入评论内容")
+    if len(content) > MAX_COMMENT_CONTENT_LENGTH:
+        raise APIError(
+            422,
+            "COMMENT_CONTENT_TOO_LONG",
+            f"评论内容不能超过 {MAX_COMMENT_CONTENT_LENGTH} 个字符",
+        )
+
+    parent = None
+    if payload.parent_comment_id is not None:
+        parent = db.scalar(
+            select(Comment)
+            .options(joinedload(Comment.author))
+            .where(
+                Comment.id == payload.parent_comment_id,
+                Comment.post_id == post_id,
+            )
+        )
+        if parent is None:
+            raise APIError(
+                404,
+                "COMMENT_NOT_FOUND",
+                "回复的评论不存在或不属于这条朋友圈",
+            )
+
+    comment = Comment(
+        post_id=post.id,
+        author_id=auth_session.user_id,
+        author=auth_session.user,
+        parent_comment_id=parent.id if parent is not None else None,
+        reply_to_user_id=parent.author_id if parent is not None else None,
+        parent_comment=parent,
+        reply_to_user=parent.author if parent is not None else None,
+        content=content,
+        source="human",
+        is_read=True,
+    )
+    db.add(comment)
+    db.commit()
+    return serialize_comment(comment)
 
 
 @router.delete(
