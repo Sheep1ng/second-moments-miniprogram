@@ -60,7 +60,42 @@ class ProviderTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(payload["model"], "text-model")
         self.assertEqual(payload["messages"][0]["role"], "system")
         self.assertEqual(payload["messages"][1]["content"], "user")
+        self.assertEqual(payload["max_tokens"], 220)
+        self.assertNotIn("thinking", payload)
         self.assertNotIn("test-secret-key", json.dumps(payload))
+
+    async def test_official_deepseek_disables_thinking_for_short_comments(self) -> None:
+        captured: list[httpx.Request] = []
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            captured.append(request)
+            return _completion("那阵晚霞的颜色，听着就让人慢下来。")
+
+        provider = LlmProvider(
+            LlmConfig(
+                base_url="https://api.deepseek.com",
+                api_key="test-secret-key",
+                model="deepseek-flash",
+                vision_model="deepseek-flash",
+                timeout_seconds=20,
+            ),
+            transport=httpx.MockTransport(handler),
+        )
+        try:
+            result = await provider.generate("system", "user")
+        finally:
+            await provider.aclose()
+
+        self.assertEqual(result, "那阵晚霞的颜色，听着就让人慢下来。")
+        self.assertEqual(
+            str(captured[0].url),
+            "https://api.deepseek.com/chat/completions",
+        )
+        payload = json.loads(captured[0].content)
+        self.assertEqual(payload["model"], "deepseek-flash")
+        self.assertEqual(payload["thinking"], {"type": "disabled"})
+        self.assertEqual(payload["temperature"], 0.8)
+        self.assertEqual(payload["max_tokens"], 320)
 
     async def test_retries_429_and_5xx_with_finite_attempts(self) -> None:
         attempts = 0

@@ -18,6 +18,8 @@ BACKEND_DIR = Path(__file__).resolve().parents[2]
 PROJECT_DIR = BACKEND_DIR.parent
 MAX_PROVIDER_IMAGES = 3
 MAX_PROVIDER_IMAGE_BYTES = 2 * 1024 * 1024
+STANDARD_MAX_TOKENS = 220
+DEEPSEEK_NON_THINKING_MAX_TOKENS = 320
 SUPPORTED_IMAGE_TYPES = frozenset(
     {"image/jpeg", "image/png", "image/webp", "image/gif"}
 )
@@ -117,6 +119,17 @@ def _build_endpoint(base_url: str) -> str:
     if cleaned.endswith("/chat/completions"):
         return cleaned
     return f"{cleaned}/chat/completions"
+
+
+def _uses_deepseek_non_thinking_mode(base_url: str, model: str) -> bool:
+    """DeepSeek enables high-effort thinking by default; short comments do not need it."""
+    parsed = urlsplit(base_url.strip())
+    hostname = (parsed.hostname or "").rstrip(".").casefold()
+    return (
+        parsed.scheme == "https"
+        and hostname == "api.deepseek.com"
+        and model.strip().casefold().startswith("deepseek-")
+    )
 
 
 def _parse_retry_after(value: str | None) -> float | None:
@@ -232,16 +245,20 @@ class LlmProvider:
             if not self.config.base_url or not model:
                 raise LlmNotConfigured()
             user_content = user_prompt
-        return {
+        payload: dict[str, Any] = {
             "model": model,
             "messages": [
                 {"role": "system", "content": system_prompt},
                 {"role": "user", "content": user_content},
             ],
             "temperature": 0.8,
-            "max_tokens": 220,
+            "max_tokens": STANDARD_MAX_TOKENS,
             "stream": False,
         }
+        if _uses_deepseek_non_thinking_mode(self.config.base_url, model):
+            payload["thinking"] = {"type": "disabled"}
+            payload["max_tokens"] = DEEPSEEK_NON_THINKING_MAX_TOKENS
+        return payload
 
     @staticmethod
     def _extract_text(response: httpx.Response) -> str:
