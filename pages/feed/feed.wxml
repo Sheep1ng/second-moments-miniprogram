@@ -29,7 +29,12 @@
         <text class="feed-heading-title">我的朋友圈</text>
         <text class="feed-heading-note">只属于你的私人记录</text>
       </view>
-      <text wx:if="{{hasLoadedPosts}}" class="feed-count">{{posts.length}} 条</text>
+      <view wx:if="{{hasLoadedPosts}}" class="feed-heading-meta">
+        <text wx:if="{{totalUnreadCount > 0}}" class="feed-unread-summary">
+          {{totalUnreadCount}} 条新互动
+        </text>
+        <text class="feed-count">{{posts.length}} 条</text>
+      </view>
     </view>
 
     <view wx:if="{{postsLoading && !hasLoadedPosts}}" class="feed-list">
@@ -98,8 +103,17 @@
           ></image>
           <text wx:if="{{item.content}}" class="post-content">{{item.content}}</text>
           <view class="post-footer">
-            <text>{{item.commentCount}} 条评论</text>
-            <text class="post-open">查看</text>
+            <view class="post-stats">
+              <text class="post-stat">{{item.likeCount}} 个赞</text>
+              <text class="post-stat-divider">·</text>
+              <text class="post-stat">{{item.commentCount}} 条评论</text>
+            </view>
+            <view class="post-card-action">
+              <text wx:if="{{item.unreadCount > 0}}" class="post-unread-badge">
+                {{item.unreadCount}} 条未读
+              </text>
+              <text class="post-open">查看</text>
+            </view>
           </view>
         </view>
       </view>

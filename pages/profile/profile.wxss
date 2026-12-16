@@ -138,6 +138,18 @@
   background: #F4F7FB;
 }
 
+.profile-ai-entry {
+  align-items: flex-start;
+  gap: 20rpx;
+}
+
+.profile-ai-switch {
+  margin-top: 2rpx;
+  flex: none;
+  transform: scale(0.9);
+  transform-origin: right top;
+}
+
 .profile-entry-copy {
   min-width: 0;
   flex: 1;

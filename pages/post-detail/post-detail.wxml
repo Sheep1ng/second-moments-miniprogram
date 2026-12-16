@@ -69,7 +69,7 @@
 
       <view class="detail-meta">
         <text>我的朋友圈 #{{post.id}}</text>
-        <text>{{post.commentCount}} 条评论</text>
+        <text>{{post.likeCount}} 个赞 · {{post.commentCount}} 条评论</text>
       </view>
 
       <button
@@ -82,6 +82,25 @@
       >
         {{isDeleting ? '正在删除' : '删除这条朋友圈'}}
       </button>
+    </view>
+
+    <view wx:if="{{post && !isNotFound}}" class="likes-card">
+      <view class="likes-header">
+        <view>
+          <text class="likes-kicker">LIKES</text>
+          <text class="likes-title">谁赞了这条朋友圈</text>
+        </view>
+        <text class="likes-total">{{post.likeCount}} 个赞</text>
+      </view>
+
+      <view wx:if="{{likes.length}}" class="likes-list">
+        <view wx:for="{{likes}}" wx:key="id" class="liker-chip">
+          <image class="liker-avatar" src="{{item.avatarUrl}}" mode="aspectFill"></image>
+          <text class="liker-name">{{item.nickname}}</text>
+          <text wx:if="{{item.isAi}}" class="liker-ai-badge">AI</text>
+        </view>
+      </view>
+      <text wx:else class="likes-empty">还没有人点赞，新的互动会出现在这里。</text>
     </view>
 
     <view wx:if="{{post && !isNotFound}}" class="comments-card">

@@ -10,7 +10,14 @@ from sqlalchemy.orm import Session as OrmSession, joinedload, selectinload
 from ..database import get_db
 from ..errors import APIError
 from ..image_files import InvalidImageError, inspect_image
-from ..models import Comment, Post, PostImage, Session as AuthSession
+from ..models import (
+    DEFAULT_AVATAR_URL,
+    Comment,
+    Post,
+    PostImage,
+    PostLike,
+    Session as AuthSession,
+)
 from ..schemas import (
     CommentAuthorResponse,
     CommentCreateRequest,
@@ -18,10 +25,16 @@ from ..schemas import (
     ErrorResponse,
     PostAuthorResponse,
     PostCreateRequest,
+    PostDetailResponse,
     PostImageResponse,
+    PostLikeAuthorResponse,
     PostResponse,
 )
 from ..security import get_current_session
+from .interactions import (
+    count_unread_interactions,
+    get_unread_counts_by_post,
+)
 from .uploads import resolve_uploaded_image
 
 router = APIRouter(prefix="/api/me", tags=["posts"])
@@ -37,7 +50,12 @@ POST_DEPENDENT_TABLES = (
 )
 
 
-def serialize_post(post: Post, comment_count: int) -> PostResponse:
+def serialize_post(
+    post: Post,
+    comment_count: int,
+    like_count: int,
+    unread_count: int,
+) -> PostResponse:
     return PostResponse(
         id=post.id,
         author_id=post.author_id,
@@ -58,7 +76,9 @@ def serialize_post(post: Post, comment_count: int) -> PostResponse:
             for image in post.images
         ],
         created_at=post.created_at,
+        like_count=like_count,
         comment_count=comment_count,
+        unread_count=unread_count,
     )
 
 
@@ -104,12 +124,22 @@ def build_post_statement():
         .group_by(Comment.post_id)
         .subquery()
     )
+    like_counts = (
+        select(
+            PostLike.post_id.label("post_id"),
+            func.count(PostLike.id).label("like_count"),
+        )
+        .group_by(PostLike.post_id)
+        .subquery()
+    )
     return (
         select(
             Post,
             func.coalesce(comment_counts.c.comment_count, 0),
+            func.coalesce(like_counts.c.like_count, 0),
         )
         .outerjoin(comment_counts, comment_counts.c.post_id == Post.id)
+        .outerjoin(like_counts, like_counts.c.post_id == Post.id)
         .options(
             joinedload(Post.author),
             selectinload(Post.images),
@@ -121,7 +151,7 @@ def get_post_row(
     db: OrmSession,
     post_id: int,
     owner_user_id: int,
-) -> tuple[Post, int] | None:
+) -> tuple[Post, int, int] | None:
     row = db.execute(
         build_post_statement().where(
             Post.id == post_id,
@@ -130,7 +160,7 @@ def get_post_row(
     ).one_or_none()
     if row is None:
         return None
-    return row[0], int(row[1])
+    return row[0], int(row[1]), int(row[2])
 
 
 def require_owned_post(
@@ -206,7 +236,20 @@ def get_timeline(
         .where(Post.author_id == auth_session.user_id)
         .order_by(Post.created_at.desc(), Post.id.desc())
     ).all()
-    return [serialize_post(post, int(comment_count)) for post, comment_count in rows]
+    unread_counts = get_unread_counts_by_post(
+        db,
+        auth_session.user_id,
+        [post.id for post, _comment_count, _like_count in rows],
+    )
+    return [
+        serialize_post(
+            post,
+            int(comment_count),
+            int(like_count),
+            unread_counts.get(post.id, 0),
+        )
+        for post, comment_count, like_count in rows
+    ]
 
 
 @router.post(
@@ -291,15 +334,16 @@ def create_post(
     )
     db.add(post)
     db.commit()
-    return serialize_post(post, 0)
+    return serialize_post(post, 0, 0, 0)
 
 
 @router.get(
     "/posts/{post_id}",
-    response_model=PostResponse,
+    response_model=PostDetailResponse,
     summary="获取我的朋友圈详情",
     description=(
         "按帖子 ID 返回当前用户自己的朋友圈内容。"
+        "同时返回点赞数量、点赞者昵称、头像和 AI 标识。"
         "帖子不存在或属于其他用户时统一返回 404。"
     ),
     responses={
@@ -311,11 +355,35 @@ def get_post_detail(
     post_id: Annotated[int, Path(ge=1)],
     auth_session: Annotated[AuthSession, Depends(get_current_session)],
     db: Annotated[OrmSession, Depends(get_db)],
-) -> PostResponse:
+) -> PostDetailResponse:
     row = get_post_row(db, post_id, auth_session.user_id)
     if row is None:
         raise APIError(404, "POST_NOT_FOUND", "帖子不存在或已被删除")
-    return serialize_post(row[0], row[1])
+    post, comment_count, like_count = row
+    likes = db.scalars(
+        select(PostLike)
+        .options(joinedload(PostLike.user))
+        .where(PostLike.post_id == post_id)
+        .order_by(PostLike.created_at.desc(), PostLike.id.desc())
+    ).all()
+    base = serialize_post(
+        post,
+        comment_count,
+        like_count,
+        count_unread_interactions(db, auth_session.user_id, post_id),
+    )
+    return PostDetailResponse(
+        **base.model_dump(),
+        likes=[
+            PostLikeAuthorResponse(
+                id=like.user.id,
+                nickname=like.user.nickname,
+                avatar_url=like.user.avatar_url or DEFAULT_AVATAR_URL,
+                is_ai=like.user.account_type == "ai",
+            )
+            for like in likes
+        ],
+    )
 
 
 @router.get(

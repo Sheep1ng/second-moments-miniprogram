@@ -221,6 +221,14 @@ function updateNickname(nickname) {
   })
 }
 
+function updateAiSettings(enabled) {
+  return request({
+    path: '/api/users/me/ai-settings',
+    method: 'PATCH',
+    data: { enabled: Boolean(enabled) }
+  })
+}
+
 function getTimeline() {
   return request({
     path: '/api/me/timeline'
@@ -354,6 +362,33 @@ function addComment(postId, content, parentCommentId = null) {
   })
 }
 
+function getUnreadInteractionCount() {
+  return request({
+    path: '/api/me/interactions/unread-count'
+  })
+}
+
+function getInteractions() {
+  return request({
+    path: '/api/me/interactions'
+  })
+}
+
+function markInteractionsRead(options = {}) {
+  const data = {}
+  if (options.postId) {
+    data.postId = options.postId
+  }
+  if (Array.isArray(options.notificationIds)) {
+    data.notificationIds = options.notificationIds
+  }
+  return request({
+    path: '/api/me/interactions/read',
+    method: 'POST',
+    data
+  })
+}
+
 function getErrorMessage(error) {
   if (error && error.message) {
     return error.message
@@ -370,6 +405,7 @@ module.exports = {
   logout,
   getCurrentUser,
   updateNickname,
+  updateAiSettings,
   getTimeline,
   createPost,
   uploadImage,
@@ -377,5 +413,8 @@ module.exports = {
   deletePost,
   getComments,
   addComment,
+  getUnreadInteractionCount,
+  getInteractions,
+  markInteractionsRead,
   getErrorMessage
 }

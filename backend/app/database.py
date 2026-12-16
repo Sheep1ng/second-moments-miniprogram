@@ -101,6 +101,9 @@ def _migrate_sqlite_users_nickname_uniqueness() -> None:
                     nickname_normalized VARCHAR(255) NOT NULL,
                     avatar_url VARCHAR(255) NOT NULL
                         DEFAULT '/assets/icons/default-avatar.png',
+                    account_type VARCHAR(16) NOT NULL DEFAULT 'human'
+                        CHECK (account_type IN ('human', 'ai')),
+                    ai_enabled BOOLEAN NOT NULL DEFAULT 1,
                     created_at BIGINT NOT NULL,
                     PRIMARY KEY (id)
                 )
@@ -114,6 +117,8 @@ def _migrate_sqlite_users_nickname_uniqueness() -> None:
                     nickname,
                     nickname_normalized,
                     avatar_url,
+                    account_type,
+                    ai_enabled,
                     created_at
                 )
                 SELECT
@@ -122,6 +127,8 @@ def _migrate_sqlite_users_nickname_uniqueness() -> None:
                     nickname,
                     nickname_normalized,
                     avatar_url,
+                    'human',
+                    1,
                     created_at
                 FROM users
                 """
@@ -146,6 +153,42 @@ def _migrate_sqlite_users_nickname_uniqueness() -> None:
             cursor.close()
     finally:
         raw_connection.close()
+
+
+def _migrate_sqlite_users_ai_fields() -> None:
+    """Add account type and AI preference columns to an existing SQLite DB."""
+    if engine.dialect.name != "sqlite":
+        return
+
+    with engine.begin() as connection:
+        table_exists = connection.exec_driver_sql(
+            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'users'"
+        ).first()
+        if table_exists is None:
+            return
+
+        columns = {
+            str(row[1])
+            for row in connection.exec_driver_sql(
+                "PRAGMA table_info('users')"
+            ).fetchall()
+        }
+        additions = (
+            (
+                "account_type",
+                "ALTER TABLE users ADD COLUMN account_type VARCHAR(16) "
+                "NOT NULL DEFAULT 'human' "
+                "CHECK (account_type IN ('human', 'ai'))",
+            ),
+            (
+                "ai_enabled",
+                "ALTER TABLE users ADD COLUMN ai_enabled BOOLEAN "
+                "NOT NULL DEFAULT 1",
+            ),
+        )
+        for column_name, statement in additions:
+            if column_name not in columns:
+                connection.exec_driver_sql(statement)
 
 
 def _migrate_sqlite_comments_phase2() -> None:
@@ -205,5 +248,6 @@ def init_db() -> None:
     from . import models  # noqa: F401
 
     _migrate_sqlite_users_nickname_uniqueness()
+    _migrate_sqlite_users_ai_fields()
     _migrate_sqlite_comments_phase2()
     Base.metadata.create_all(bind=engine)

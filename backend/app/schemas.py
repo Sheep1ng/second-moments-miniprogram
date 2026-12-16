@@ -1,8 +1,8 @@
 from __future__ import annotations
 
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import AliasChoices, BaseModel, ConfigDict, Field
 
 
 class LoginRequest(BaseModel):
@@ -19,6 +19,7 @@ class UserResponse(BaseModel):
     phone_masked: str = Field(alias="phoneMasked")
     nickname: str
     avatar_url: str = Field(alias="avatarUrl")
+    ai_enabled: bool = Field(alias="aiEnabled")
     created_at: int = Field(alias="createdAt")
 
 
@@ -63,6 +64,16 @@ class NicknameUpdateRequest(BaseModel):
     )
 
 
+class AiSettingsUpdateRequest(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    enabled: bool = Field(
+        validation_alias=AliasChoices("enabled", "aiEnabled", "ai_enabled"),
+        description="是否允许后续为当前账号创建新的 AI 互动任务。",
+        examples=[False],
+    )
+
+
 class RegisterResponse(BaseModel):
     token: str
     user: UserResponse
@@ -78,6 +89,18 @@ class PostAuthorResponse(BaseModel):
     id: int
     nickname: str
     avatar_url: str = Field(alias="avatarUrl")
+
+
+class PostLikeAuthorResponse(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    id: int
+    nickname: str
+    avatar_url: str = Field(alias="avatarUrl")
+    is_ai: bool = Field(
+        alias="isAi",
+        description="点赞者是否属于 AI 居民，由 users.account_type 判定。",
+    )
 
 
 class CommentAuthorResponse(BaseModel):
@@ -111,7 +134,13 @@ class PostResponse(BaseModel):
     content: str
     images: list[PostImageResponse]
     created_at: int = Field(alias="createdAt")
+    like_count: int = Field(alias="likeCount")
     comment_count: int = Field(alias="commentCount")
+    unread_count: int = Field(alias="unreadCount")
+
+
+class PostDetailResponse(PostResponse):
+    likes: list[PostLikeAuthorResponse]
 
 
 class PostImageCreateRequest(BaseModel):
@@ -162,6 +191,70 @@ class CommentCreateRequest(BaseModel):
         alias="parentCommentId",
         description="被回复评论 ID；为空时创建顶层评论。",
     )
+
+
+class UnreadCountResponse(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    unread_count: int = Field(alias="unreadCount", ge=0)
+
+
+class InteractionActorResponse(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    id: int
+    nickname: str
+    avatar_url: str = Field(alias="avatarUrl")
+    is_ai: bool = Field(alias="isAi")
+
+
+class InteractionResponse(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    id: int = Field(
+        description=(
+            "互动记录 ID；有对应通知时优先使用通知 ID，"
+            "否则使用点赞或评论 ID。eventId 在列表中始终唯一。"
+        )
+    )
+    event_id: str = Field(alias="eventId")
+    notification_id: int | None = Field(alias="notificationId")
+    type: Literal["like", "comment", "reply"]
+    post_id: int = Field(alias="postId")
+    comment_id: int | None = Field(alias="commentId")
+    actor: InteractionActorResponse
+    content: str | None = None
+    created_at: int = Field(alias="createdAt")
+    read_at: int | None = Field(alias="readAt")
+    is_read: bool = Field(alias="isRead")
+
+
+class InteractionReadRequest(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    post_id: int | None = Field(
+        default=None,
+        gt=0,
+        alias="postId",
+        description="只将这条朋友圈下的互动标为已读。",
+    )
+    notification_ids: list[Annotated[int, Field(gt=0)]] | None = Field(
+        default=None,
+        validation_alias=AliasChoices(
+            "notificationIds",
+            "interactionIds",
+            "ids",
+            "notification_ids",
+        ),
+        description="只将指定通知及其对应的点赞或评论标为已读。",
+    )
+
+
+class InteractionReadResponse(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    updated_count: int = Field(alias="updatedCount", ge=0)
+    unread_count: int = Field(alias="unreadCount", ge=0)
 
 
 class UploadResponse(BaseModel):

@@ -13,6 +13,7 @@ from sqlalchemy import (
     UniqueConstraint,
     false,
     text,
+    true,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -27,6 +28,12 @@ def now_ms() -> int:
 
 class User(Base):
     __tablename__ = "users"
+    __table_args__ = (
+        CheckConstraint(
+            "account_type IN ('human', 'ai')",
+            name="ck_users_account_type",
+        ),
+    )
 
     id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
     phone: Mapped[str] = mapped_column(String(255), nullable=False, unique=True, index=True)
@@ -41,6 +48,18 @@ class User(Base):
         nullable=False,
         default=DEFAULT_AVATAR_URL,
         server_default=DEFAULT_AVATAR_URL,
+    )
+    account_type: Mapped[str] = mapped_column(
+        String(16),
+        nullable=False,
+        default="human",
+        server_default=text("'human'"),
+    )
+    ai_enabled: Mapped[bool] = mapped_column(
+        Boolean,
+        nullable=False,
+        default=True,
+        server_default=true(),
     )
     created_at: Mapped[int] = mapped_column(BigInteger, nullable=False, default=now_ms)
 
@@ -59,6 +78,23 @@ class User(Base):
         cascade="all, delete-orphan",
         passive_deletes=True,
         foreign_keys="Comment.author_id",
+    )
+    post_likes: Mapped[list["PostLike"]] = relationship(
+        back_populates="user",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+    )
+    notifications: Mapped[list["Notification"]] = relationship(
+        back_populates="user",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+        foreign_keys="Notification.user_id",
+    )
+    actor_notifications: Mapped[list["Notification"]] = relationship(
+        back_populates="actor",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+        foreign_keys="Notification.actor_user_id",
     )
 
 
@@ -117,6 +153,16 @@ class Post(Base):
         order_by="PostImage.sort_order",
     )
     comments: Mapped[list["Comment"]] = relationship(
+        back_populates="post",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+    )
+    likes: Mapped[list["PostLike"]] = relationship(
+        back_populates="post",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+    )
+    notifications: Mapped[list["Notification"]] = relationship(
         back_populates="post",
         cascade="all, delete-orphan",
         passive_deletes=True,
@@ -203,3 +249,94 @@ class Comment(Base):
     reply_to_user: Mapped[User | None] = relationship(
         foreign_keys=[reply_to_user_id],
     )
+    notifications: Mapped[list["Notification"]] = relationship(
+        back_populates="comment",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+    )
+
+
+class PostLike(Base):
+    __tablename__ = "post_likes"
+    __table_args__ = (
+        UniqueConstraint(
+            "post_id",
+            "user_id",
+            name="uq_post_likes_post_user",
+        ),
+        Index("ix_post_likes_post_created", "post_id", "created_at"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    post_id: Mapped[int] = mapped_column(
+        ForeignKey("posts.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    created_at: Mapped[int] = mapped_column(BigInteger, nullable=False, default=now_ms)
+    is_read: Mapped[bool] = mapped_column(
+        Boolean,
+        nullable=False,
+        default=False,
+        server_default=false(),
+    )
+
+    post: Mapped[Post] = relationship(back_populates="likes")
+    user: Mapped[User] = relationship(back_populates="post_likes")
+
+
+class Notification(Base):
+    __tablename__ = "notifications"
+    __table_args__ = (
+        CheckConstraint(
+            "type IN ('like', 'comment', 'reply')",
+            name="ck_notifications_type",
+        ),
+        Index(
+            "ix_notifications_user_read_created",
+            "user_id",
+            "read_at",
+            "created_at",
+        ),
+        Index("ix_notifications_post", "post_id", "created_at"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    actor_user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    type: Mapped[str] = mapped_column(String(16), nullable=False)
+    post_id: Mapped[int] = mapped_column(
+        ForeignKey("posts.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    comment_id: Mapped[int | None] = mapped_column(
+        ForeignKey("comments.id", ondelete="CASCADE"),
+        nullable=True,
+        index=True,
+    )
+    created_at: Mapped[int] = mapped_column(BigInteger, nullable=False, default=now_ms)
+    read_at: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+
+    user: Mapped[User] = relationship(
+        back_populates="notifications",
+        foreign_keys=[user_id],
+    )
+    actor: Mapped[User] = relationship(
+        back_populates="actor_notifications",
+        foreign_keys=[actor_user_id],
+    )
+    post: Mapped[Post] = relationship(back_populates="notifications")
+    comment: Mapped[Comment | None] = relationship(back_populates="notifications")

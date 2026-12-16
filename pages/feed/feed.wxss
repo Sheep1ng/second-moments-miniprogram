@@ -34,6 +34,23 @@
   font-size: 22rpx;
 }
 
+.feed-heading-meta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8rpx;
+}
+
+.feed-unread-summary {
+  padding: 6rpx 14rpx;
+  border-radius: 999rpx;
+  background: #3F73B8;
+  color: #FFFFFF;
+  font-size: 19rpx;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
 .feed-list {
   display: flex;
   flex-direction: column;
@@ -120,6 +137,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 16rpx;
   margin-top: 22rpx;
   padding-top: 18rpx;
   border-top: 1rpx solid #E1E8F0;
@@ -127,9 +145,44 @@
   font-size: 19rpx;
 }
 
+.post-stats {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8rpx;
+}
+
+.post-stat {
+  white-space: nowrap;
+}
+
+.post-stat-divider {
+  color: #B3C0CF;
+}
+
+.post-card-action {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+}
+
+.post-unread-badge {
+  padding: 5rpx 12rpx;
+  border-radius: 999rpx;
+  background: #EAF2FC;
+  color: #315F9F;
+  font-size: 18rpx;
+  font-weight: 600;
+  line-height: 1.35;
+  white-space: nowrap;
+}
+
 .post-open {
   color: #3F73B8;
   font-weight: 600;
+  white-space: nowrap;
 }
 
 .skeleton-card {

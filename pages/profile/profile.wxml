@@ -51,11 +51,18 @@
         </view>
         <text class="profile-entry-arrow">›</text>
       </view>
-      <view class="profile-entry profile-entry-static">
+      <view class="profile-entry profile-ai-entry">
         <view class="profile-entry-copy">
           <text class="profile-entry-title">隐私与 AI 互动</text>
-          <text class="profile-entry-note">朋友圈仅当前账号可见；后续的 AI 评论和回复会明确标注为 AI 生成，内容可能会发送给模型服务处理。</text>
+          <text class="profile-entry-note">朋友圈仅当前账号可见。允许 AI 居民参与时，新的点赞、评论和回复会明确标注为 AI 生成，相关内容可能会发送给模型服务处理。</text>
         </view>
+        <switch
+          class="profile-ai-switch"
+          checked="{{aiEnabled}}"
+          disabled="{{isUpdatingAiEnabled}}"
+          color="#3F73B8"
+          bindchange="onAiEnabledChange"
+        />
       </view>
     </view>
 

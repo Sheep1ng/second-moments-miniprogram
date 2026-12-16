@@ -7,6 +7,7 @@ from fastapi.staticfiles import StaticFiles
 from .database import init_db
 from .routers.auth import router as auth_router
 from .routers.auth import users_router
+from .routers.interactions import router as interactions_router
 from .routers.posts import router as posts_router
 from .routers.uploads import UPLOAD_DIR
 from .routers.uploads import router as uploads_router
@@ -24,15 +25,16 @@ app = FastAPI(
     description=(
         "Second Moments mini program backend. "
         "Use /docs to exercise authentication, image uploads, private personal timelines "
-        "and private comment threads."
+        "with likes, unread interactions, private comment threads and AI preferences."
     ),
-    version="0.5.0",
+    version="0.6.0",
     lifespan=lifespan,
 )
 
 app.include_router(auth_router)
 app.include_router(users_router)
 app.include_router(posts_router)
+app.include_router(interactions_router)
 app.include_router(uploads_router)
 app.mount("/uploads", StaticFiles(directory=UPLOAD_DIR), name="uploads")
 

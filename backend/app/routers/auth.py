@@ -14,6 +14,7 @@ from ..database import get_db
 from ..errors import APIError
 from ..models import PendingRegistration, Session as AuthSession, User, now_ms
 from ..schemas import (
+    AiSettingsUpdateRequest,
     ErrorResponse,
     LoginRequest,
     LoginResponse,
@@ -63,6 +64,7 @@ def serialize_user(user: User) -> UserResponse:
         phone_masked=mask_phone(user.phone),
         nickname=user.nickname,
         avatar_url=user.avatar_url,
+        ai_enabled=user.ai_enabled,
         created_at=user.created_at,
     )
 
@@ -99,7 +101,12 @@ def login(
     if not phone:
         raise APIError(400, "PHONE_REQUIRED", "请输入手机号")
 
-    user = db.scalar(select(User).where(User.phone == phone))
+    user = db.scalar(
+        select(User).where(
+            User.phone == phone,
+            User.account_type == "human",
+        )
+    )
     if user is not None:
         db.execute(delete(PendingRegistration).where(PendingRegistration.phone == phone))
         raw_token = add_login_session(db, user)
@@ -182,6 +189,8 @@ def register(
         phone=pending.phone,
         nickname=nickname,
         nickname_normalized=nickname_normalized,
+        account_type="human",
+        ai_enabled=True,
     )
     db.add(user)
     try:
@@ -239,6 +248,30 @@ def update_me(
     user = auth_session.user
     user.nickname = nickname
     user.nickname_normalized = normalize_nickname(nickname)
+    db.commit()
+    return serialize_user(user)
+
+
+@users_router.patch(
+    "/me/ai-settings",
+    response_model=UserResponse,
+    summary="更新 AI 居民互动开关",
+    description=(
+        "保存当前账号是否允许创建新的 AI 互动。"
+        "本阶段只持久化开关状态，后续 AI 任务调度会读取 users.ai_enabled。"
+    ),
+    responses={
+        401: {"model": ErrorResponse, "description": "Token 无效或已注销"},
+        422: {"model": ErrorResponse, "description": "开关状态不合法"},
+    },
+)
+def update_ai_settings(
+    payload: AiSettingsUpdateRequest,
+    auth_session: Annotated[AuthSession, Depends(get_current_session)],
+    db: Annotated[OrmSession, Depends(get_db)],
+) -> UserResponse:
+    user = auth_session.user
+    user.ai_enabled = payload.enabled
     db.commit()
     return serialize_user(user)
 

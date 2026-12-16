@@ -9,6 +9,8 @@ Page({
     authError: '',
     currentUser: null,
     avatarUrl: config.defaultAvatarPath,
+    aiEnabled: true,
+    isUpdatingAiEnabled: false,
     showNicknameEditor: false,
     nicknameDraft: '',
     nicknameLength: 0,
@@ -62,6 +64,7 @@ Page({
         authStatus: 'ready',
         authError: '',
         currentUser,
+        aiEnabled: currentUser.aiEnabled !== false,
         avatarUrl: api.resolveAssetUrl(
           currentUser && currentUser.avatarUrl
         )
@@ -89,6 +92,44 @@ Page({
       return
     }
     wx.reLaunch({ url: '/pages/feed/feed' })
+  },
+
+  async onAiEnabledChange(event) {
+    if (this.data.isUpdatingAiEnabled || !this.data.currentUser) {
+      return
+    }
+    const previousEnabled = this.data.aiEnabled
+    const enabled = Boolean(event.detail.value)
+    this.setData({
+      aiEnabled: enabled,
+      isUpdatingAiEnabled: true
+    })
+    try {
+      const updatedUser = await api.updateAiSettings(enabled)
+      session.updateUserSummary(updatedUser)
+      this.setData({
+        currentUser: updatedUser,
+        aiEnabled: updatedUser.aiEnabled !== false,
+        isUpdatingAiEnabled: false
+      })
+      wx.showToast({
+        title: enabled ? '已开启 AI 互动' : '已关闭 AI 互动',
+        icon: 'none'
+      })
+    } catch (error) {
+      if (error.isAuthError) {
+        this.setData({ isUpdatingAiEnabled: false })
+        return
+      }
+      this.setData({
+        aiEnabled: previousEnabled,
+        isUpdatingAiEnabled: false
+      })
+      wx.showToast({
+        title: api.getErrorMessage(error),
+        icon: 'none'
+      })
+    }
   },
 
   onOpenNicknameEditor() {

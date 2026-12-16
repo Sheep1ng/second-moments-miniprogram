@@ -11,6 +11,7 @@ Page({
     currentUser: null,
     currentUserAvatar: config.defaultAvatarPath,
     posts: [],
+    totalUnreadCount: 0,
     postsLoading: false,
     hasLoadedPosts: false,
     feedError: ''
@@ -81,7 +82,10 @@ Page({
     })
 
     try {
-      const posts = await api.getTimeline()
+      const [posts, unreadResult] = await Promise.all([
+        api.getTimeline(),
+        api.getUnreadInteractionCount()
+      ])
       if (requestId !== this._loadRequestId) {
         return
       }
@@ -95,8 +99,23 @@ Page({
                   Math.max(Number(previewImage.width), 1))
             )
           : 0
+        const likeCount = Math.max(
+          0,
+          Math.floor(Number(post.likeCount) || 0)
+        )
+        const commentCount = Math.max(
+          0,
+          Math.floor(Number(post.commentCount) || 0)
+        )
+        const unreadCount = Math.max(
+          0,
+          Math.floor(Number(post.unreadCount) || 0)
+        )
         return Object.assign({}, post, {
           displayTime: formatRelativeTime(post.createdAt),
+          likeCount,
+          commentCount,
+          unreadCount,
           authorAvatar: api.resolveAssetUrl(
             post.author && post.author.avatarUrl
           ),
@@ -108,9 +127,20 @@ Page({
             : 0
         })
       })
+      const responseUnreadCount = Number(
+        unreadResult && unreadResult.unreadCount
+      )
+      const summedUnreadCount = normalizedPosts.reduce(
+        (total, post) => total + post.unreadCount,
+        0
+      )
 
       this.setData({
         posts: normalizedPosts,
+        totalUnreadCount:
+          Number.isFinite(responseUnreadCount) && responseUnreadCount >= 0
+            ? Math.floor(responseUnreadCount)
+            : summedUnreadCount,
         hasLoadedPosts: true
       })
     } catch (error) {

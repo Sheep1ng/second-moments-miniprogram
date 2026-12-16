@@ -234,6 +234,108 @@
   border: 0;
 }
 
+.likes-card {
+  margin-top: 24rpx;
+  padding: 28rpx;
+  border: 1rpx solid #E1E8F0;
+  border-radius: 28rpx;
+  background: #FFFFFF;
+  box-shadow: 0 14rpx 38rpx rgba(38, 52, 69, 0.06);
+}
+
+.likes-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18rpx;
+}
+
+.likes-kicker {
+  display: block;
+  margin-bottom: 5rpx;
+  color: #3F73B8;
+  font-size: 17rpx;
+  font-weight: 600;
+  letter-spacing: 2rpx;
+}
+
+.likes-title {
+  display: block;
+  color: #263445;
+  font-size: 30rpx;
+  font-weight: 700;
+}
+
+.likes-total {
+  flex: none;
+  padding: 8rpx 16rpx;
+  border-radius: 999rpx;
+  background: #EAF2FC;
+  color: #3F73B8;
+  font-size: 21rpx;
+  font-weight: 600;
+}
+
+.likes-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14rpx;
+  margin-top: 24rpx;
+  padding-top: 22rpx;
+  border-top: 1rpx solid #E1E8F0;
+}
+
+.liker-chip {
+  max-width: 100%;
+  padding: 8rpx 14rpx 8rpx 8rpx;
+  display: inline-flex;
+  align-items: center;
+  gap: 9rpx;
+  border: 1rpx solid #DDE7F2;
+  border-radius: 999rpx;
+  background: #F7FAFE;
+  box-sizing: border-box;
+}
+
+.liker-avatar {
+  width: 42rpx;
+  height: 42rpx;
+  flex: none;
+  border-radius: 50%;
+  background: #EAF2FC;
+}
+
+.liker-name {
+  min-width: 0;
+  overflow: hidden;
+  color: #344457;
+  font-size: 22rpx;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.liker-ai-badge {
+  padding: 2rpx 8rpx;
+  flex: none;
+  border-radius: 7rpx;
+  background: #3F73B8;
+  color: #FFFFFF;
+  font-size: 15rpx;
+  font-weight: 700;
+  line-height: 1.5;
+}
+
+.likes-empty {
+  display: block;
+  margin-top: 22rpx;
+  padding-top: 22rpx;
+  border-top: 1rpx solid #E1E8F0;
+  color: #8794A5;
+  font-size: 22rpx;
+  line-height: 1.6;
+}
+
 .comments-card {
   margin-top: 24rpx;
   padding: 30rpx 28rpx;

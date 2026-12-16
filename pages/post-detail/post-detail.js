@@ -41,6 +41,16 @@ function normalizeComments(rawComments) {
     })
 }
 
+function normalizeLikes(rawLikes) {
+  return (Array.isArray(rawLikes) ? rawLikes : []).map(like =>
+    Object.assign({}, like, {
+      nickname: like.nickname || '未知用户',
+      avatarUrl: api.resolveAssetUrl(like.avatarUrl),
+      isAi: Boolean(like.isAi)
+    })
+  )
+}
+
 Page({
   data: {
     pageTitle: '朋友圈详情',
@@ -50,6 +60,7 @@ Page({
     defaultAvatar: config.defaultAvatarPath,
     postId: 0,
     post: null,
+    likes: [],
     isLoadingPost: false,
     postError: '',
     isNotFound: false,
@@ -115,6 +126,9 @@ Page({
       this.loadPost({ silent }),
       this.loadComments({ silent })
     ])
+    if (this.data.post && !this.data.postError && !this.data.isNotFound) {
+      await this.markPostInteractionsRead()
+    }
   },
 
   async loadPost({ silent = false } = {}) {
@@ -142,8 +156,18 @@ Page({
         }
       )
       this.setData({
+        likes: normalizeLikes(post.likes),
         post: Object.assign({}, post, {
           displayTime: formatRelativeTime(post.createdAt),
+          likeCount: Math.max(0, Math.floor(Number(post.likeCount) || 0)),
+          commentCount: Math.max(
+            0,
+            Math.floor(Number(post.commentCount) || 0)
+          ),
+          unreadCount: Math.max(
+            0,
+            Math.floor(Number(post.unreadCount) || 0)
+          ),
           authorAvatar: api.resolveAssetUrl(
             post.author && post.author.avatarUrl
           ),
@@ -158,6 +182,7 @@ Page({
         return
       }
       this.setData({
+        likes: [],
         postError: api.getErrorMessage(error),
         isNotFound:
           error.statusCode === 404 || error.code === 'POST_NOT_FOUND'
@@ -166,6 +191,23 @@ Page({
       if (requestId === this._postRequestId) {
         this.setData({ isLoadingPost: false })
       }
+    }
+  },
+
+  async markPostInteractionsRead() {
+    if (this._isMarkingInteractionsRead || !this.data.postId) {
+      return
+    }
+    this._isMarkingInteractionsRead = true
+    try {
+      await api.markInteractionsRead({ postId: this.data.postId })
+      if (this.data.post) {
+        this.setData({ 'post.unreadCount': 0 })
+      }
+    } catch (error) {
+      // 已读同步失败不阻断阅读；返回首页后会重新拉取未读数。
+    } finally {
+      this._isMarkingInteractionsRead = false
     }
   },
 
