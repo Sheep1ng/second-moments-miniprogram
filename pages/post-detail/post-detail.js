@@ -5,6 +5,16 @@ const { formatRelativeTime } = require('../../utils/util')
 
 const DEFAULT_COMMENT_PLACEHOLDER = '写下你的评论…'
 
+function toNonNegativeCount(value, fallback = 0) {
+  if (value === undefined || value === null || value === '') {
+    return fallback
+  }
+  const count = Number(value)
+  return Number.isFinite(count) && count >= 0
+    ? Math.floor(count)
+    : fallback
+}
+
 function normalizeComments(rawComments) {
   return (Array.isArray(rawComments) ? rawComments : [])
     .map(comment => {
@@ -16,21 +26,25 @@ function normalizeComments(rawComments) {
         : ''
       const isAi =
         comment.source === 'ai' || Boolean(author.isAi)
+      const replyTargetIsAi = Boolean(replyToUser && replyToUser.isAi)
 
       return Object.assign({}, comment, {
         author: Object.assign({}, author, {
-          nickname: authorNickname
+          nickname: authorNickname,
+          isAi
         }),
         authorAvatar: api.resolveAssetUrl(author.avatarUrl),
         replyToUser: replyToUser
           ? Object.assign({}, replyToUser, {
-              nickname: replyToNickname
+              nickname: replyToNickname,
+              isAi: replyTargetIsAi
             })
           : null,
         isAi,
         isReply: Boolean(comment.parentCommentId),
+        replyTargetIsAi,
         replyLabel: comment.parentCommentId
-          ? `回复 @${replyToNickname || '原评论'}`
+          ? `回复 @${replyToNickname || '原评论'}${replyTargetIsAi ? '（AI）' : ''}`
           : '',
         displayTime: formatRelativeTime(comment.createdAt)
       })
@@ -82,6 +96,28 @@ Page({
     const postId = Number(options && options.id)
     this.setData({ postId })
     this.verifySession()
+  },
+
+  onShow() {
+    if (
+      this.data.authStatus === 'ready' &&
+      this.data.postId &&
+      !this.data.isDeleting
+    ) {
+      this.loadPage({ silent: true })
+    }
+  },
+
+  async onPullDownRefresh() {
+    try {
+      if (this.data.authStatus === 'ready') {
+        await this.loadPage({ silent: true })
+      } else if (this.data.authStatus !== 'checking') {
+        await this.verifySession()
+      }
+    } finally {
+      wx.stopPullDownRefresh()
+    }
   },
 
   async verifySession() {
@@ -155,19 +191,20 @@ Page({
           })
         }
       )
+      const likeCount = toNonNegativeCount(post.likeCount)
+      const commentCount = toNonNegativeCount(post.commentCount)
       this.setData({
         likes: normalizeLikes(post.likes),
         post: Object.assign({}, post, {
           displayTime: formatRelativeTime(post.createdAt),
-          likeCount: Math.max(0, Math.floor(Number(post.likeCount) || 0)),
-          commentCount: Math.max(
-            0,
-            Math.floor(Number(post.commentCount) || 0)
+          likeCount,
+          aiLikeCount: toNonNegativeCount(post.aiLikeCount, likeCount),
+          commentCount,
+          aiCommentCount: toNonNegativeCount(
+            post.aiCommentCount,
+            commentCount
           ),
-          unreadCount: Math.max(
-            0,
-            Math.floor(Number(post.unreadCount) || 0)
-          ),
+          unreadCount: toNonNegativeCount(post.unreadCount),
           authorAvatar: api.resolveAssetUrl(
             post.author && post.author.avatarUrl
           ),
@@ -332,8 +369,13 @@ Page({
       await this.loadPage({ silent: true })
 
       if (replyTarget && replyTarget.isAi) {
+        const aiEnabled =
+          !this.data.currentUser ||
+          this.data.currentUser.aiEnabled !== false
         wx.showToast({
-          title: '回复已发送，对方可能会稍后回复',
+          title: aiEnabled
+            ? '回复成功，对方可能稍后回复'
+            : '回复成功，AI 互动已关闭',
           icon: 'none',
           duration: 2400
         })

@@ -489,8 +489,8 @@
   border-top: 0;
 }
 
-.comment-item-hover {
-  background: #F4F8FD;
+.comment-item-ai {
+  background: #F7FAFE;
 }
 
 .comment-item-reply {
@@ -500,6 +500,10 @@
   border-left: 4rpx solid #AFC9E9;
   border-radius: 0 16rpx 16rpx 0;
   background: #F7FAFE;
+}
+
+.comment-item-hover {
+  background: #EEF4FB;
 }
 
 .comment-avatar {
@@ -560,7 +564,16 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 16rpx;
   margin-top: 10rpx;
+}
+
+.comment-meta {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8rpx;
 }
 
 .comment-time {
@@ -568,7 +581,19 @@
   font-size: 19rpx;
 }
 
+.comment-generated-badge {
+  padding: 2rpx 8rpx;
+  border: 1rpx solid rgba(63, 115, 184, 0.22);
+  border-radius: 7rpx;
+  background: #F1F6FD;
+  color: #3F73B8;
+  font-size: 16rpx;
+  font-weight: 600;
+  line-height: 1.45;
+}
+
 .comment-reply-action {
+  flex: none;
   padding: 4rpx 0 4rpx 22rpx;
   color: #3F73B8;
   font-size: 21rpx;

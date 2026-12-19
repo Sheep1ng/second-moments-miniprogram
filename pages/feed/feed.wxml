@@ -104,9 +104,9 @@
           <text wx:if="{{item.content}}" class="post-content">{{item.content}}</text>
           <view class="post-footer">
             <view class="post-stats">
-              <text class="post-stat">{{item.likeCount}} 个赞</text>
+              <text class="post-stat post-stat-ai">AI 点赞 {{item.aiLikeCount}}</text>
               <text class="post-stat-divider">·</text>
-              <text class="post-stat">{{item.commentCount}} 条评论</text>
+              <text class="post-stat post-stat-ai">AI 评论 {{item.aiCommentCount}}</text>
             </view>
             <view class="post-card-action">
               <text wx:if="{{item.unreadCount > 0}}" class="post-unread-badge">

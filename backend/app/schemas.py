@@ -139,7 +139,17 @@ class PostResponse(BaseModel):
     images: list[PostImageResponse]
     created_at: int = Field(alias="createdAt")
     like_count: int = Field(alias="likeCount")
+    ai_like_count: int = Field(
+        alias="aiLikeCount",
+        description="点赞者中属于 AI 居民的数量。",
+        ge=0,
+    )
     comment_count: int = Field(alias="commentCount")
+    ai_comment_count: int = Field(
+        alias="aiCommentCount",
+        description="由 AI 居民生成的评论和回复数量。",
+        ge=0,
+    )
     unread_count: int = Field(alias="unreadCount")
 
 

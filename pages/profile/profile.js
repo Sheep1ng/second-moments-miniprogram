@@ -10,6 +10,7 @@ Page({
     currentUser: null,
     avatarUrl: config.defaultAvatarPath,
     aiEnabled: true,
+    aiStatusText: '已开启',
     isUpdatingAiEnabled: false,
     showNicknameEditor: false,
     nicknameDraft: '',
@@ -45,6 +46,9 @@ Page({
   },
 
   async loadCurrentUser({ silent = false } = {}) {
+    if (silent && this.data.isUpdatingAiEnabled) {
+      return
+    }
     const requestId = (this._profileRequestId || 0) + 1
     this._profileRequestId = requestId
     if (!silent) {
@@ -60,11 +64,13 @@ Page({
         return
       }
       session.updateUserSummary(currentUser)
+      const aiEnabled = currentUser.aiEnabled !== false
       this.setData({
         authStatus: 'ready',
         authError: '',
         currentUser,
-        aiEnabled: currentUser.aiEnabled !== false,
+        aiEnabled,
+        aiStatusText: aiEnabled ? '已开启' : '已关闭',
         avatarUrl: api.resolveAssetUrl(
           currentUser && currentUser.avatarUrl
         )
@@ -102,27 +108,37 @@ Page({
     const enabled = Boolean(event.detail.value)
     this.setData({
       aiEnabled: enabled,
+      aiStatusText: '保存中',
       isUpdatingAiEnabled: true
     })
     try {
       const updatedUser = await api.updateAiSettings(enabled)
       session.updateUserSummary(updatedUser)
+      const updatedAiEnabled = updatedUser.aiEnabled !== false
       this.setData({
         currentUser: updatedUser,
-        aiEnabled: updatedUser.aiEnabled !== false,
+        aiEnabled: updatedAiEnabled,
+        aiStatusText: updatedAiEnabled ? '已开启' : '已关闭',
         isUpdatingAiEnabled: false
       })
       wx.showToast({
-        title: enabled ? '已开启 AI 互动' : '已关闭 AI 互动',
-        icon: 'none'
+        title: updatedAiEnabled
+          ? '已开启 AI 居民互动'
+          : '已停止后续互动，历史保留',
+        icon: 'none',
+        duration: 2400
       })
     } catch (error) {
       if (error.isAuthError) {
-        this.setData({ isUpdatingAiEnabled: false })
+        this.setData({
+          isUpdatingAiEnabled: false,
+          aiStatusText: previousEnabled ? '已开启' : '已关闭'
+        })
         return
       }
       this.setData({
         aiEnabled: previousEnabled,
+        aiStatusText: previousEnabled ? '已开启' : '已关闭',
         isUpdatingAiEnabled: false
       })
       wx.showToast({

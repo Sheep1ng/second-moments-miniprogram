@@ -69,7 +69,7 @@
 
       <view class="detail-meta">
         <text>我的朋友圈 #{{post.id}}</text>
-        <text>{{post.likeCount}} 个赞 · {{post.commentCount}} 条评论</text>
+        <text>AI 点赞 {{post.aiLikeCount}} · 评论 {{post.commentCount}}</text>
       </view>
 
       <button
@@ -87,10 +87,10 @@
     <view wx:if="{{post && !isNotFound}}" class="likes-card">
       <view class="likes-header">
         <view>
-          <text class="likes-kicker">LIKES</text>
-          <text class="likes-title">谁赞了这条朋友圈</text>
+          <text class="likes-kicker">AI LIKES</text>
+          <text class="likes-title">AI 居民点赞</text>
         </view>
-        <text class="likes-total">{{post.likeCount}} 个赞</text>
+        <text class="likes-total">{{post.aiLikeCount}} 个赞</text>
       </view>
 
       <view wx:if="{{likes.length}}" class="likes-list">
@@ -100,7 +100,7 @@
           <text wx:if="{{item.isAi}}" class="liker-ai-badge">AI</text>
         </view>
       </view>
-      <text wx:else class="likes-empty">还没有人点赞，新的互动会出现在这里。</text>
+      <text wx:else class="likes-empty">还没有 AI 居民点赞，新的互动会出现在这里。</text>
     </view>
 
     <view wx:if="{{post && !isNotFound}}" class="comments-card">
@@ -150,7 +150,7 @@
           <view
             wx:for="{{comments}}"
             wx:key="id"
-            class="comment-item {{item.isReply ? 'comment-item-reply' : ''}}"
+            class="comment-item {{item.isReply ? 'comment-item-reply' : ''}} {{item.isAi ? 'comment-item-ai' : ''}}"
             data-id="{{item.id}}"
             hover-class="comment-item-hover"
             bindtap="onSelectReply"
@@ -159,12 +159,15 @@
             <view class="comment-main">
               <view class="comment-name-row">
                 <text class="comment-nickname">{{item.author.nickname}}</text>
-                <text wx:if="{{item.isAi}}" class="comment-ai-badge">AI 居民</text>
+                <text wx:if="{{item.isAi}}" class="comment-ai-badge">AI</text>
                 <text wx:if="{{item.replyLabel}}" class="comment-reply-label">{{item.replyLabel}}</text>
               </view>
               <text class="comment-content">{{item.content}}</text>
               <view class="comment-footer">
-                <text class="comment-time">{{item.displayTime}}</text>
+                <view class="comment-meta">
+                  <text class="comment-time">{{item.displayTime}}</text>
+                  <text wx:if="{{item.isAi}}" class="comment-generated-badge">AI 生成</text>
+                </view>
                 <text
                   class="comment-reply-action"
                   data-id="{{item.id}}"

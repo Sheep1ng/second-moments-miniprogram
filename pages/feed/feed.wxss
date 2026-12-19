@@ -157,6 +157,11 @@
   white-space: nowrap;
 }
 
+.post-stat-ai {
+  color: #496E9F;
+  font-weight: 600;
+}
+
 .post-stat-divider {
   color: #B3C0CF;
 }

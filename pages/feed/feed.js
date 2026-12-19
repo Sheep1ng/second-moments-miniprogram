@@ -3,6 +3,16 @@ const session = require('../../utils/session')
 const config = require('../../config')
 const { formatRelativeTime } = require('../../utils/util')
 
+function toNonNegativeCount(value, fallback = 0) {
+  if (value === undefined || value === null || value === '') {
+    return fallback
+  }
+  const count = Number(value)
+  return Number.isFinite(count) && count >= 0
+    ? Math.floor(count)
+    : fallback
+}
+
 Page({
   data: {
     pageTitle: '第二朋友圈',
@@ -99,22 +109,23 @@ Page({
                   Math.max(Number(previewImage.width), 1))
             )
           : 0
-        const likeCount = Math.max(
-          0,
-          Math.floor(Number(post.likeCount) || 0)
+        const likeCount = toNonNegativeCount(post.likeCount)
+        const commentCount = toNonNegativeCount(post.commentCount)
+        const aiLikeCount = toNonNegativeCount(
+          post.aiLikeCount,
+          likeCount
         )
-        const commentCount = Math.max(
-          0,
-          Math.floor(Number(post.commentCount) || 0)
+        const aiCommentCount = toNonNegativeCount(
+          post.aiCommentCount,
+          commentCount
         )
-        const unreadCount = Math.max(
-          0,
-          Math.floor(Number(post.unreadCount) || 0)
-        )
+        const unreadCount = toNonNegativeCount(post.unreadCount)
         return Object.assign({}, post, {
           displayTime: formatRelativeTime(post.createdAt),
           likeCount,
           commentCount,
+          aiLikeCount,
+          aiCommentCount,
           unreadCount,
           authorAvatar: api.resolveAssetUrl(
             post.author && post.author.avatarUrl

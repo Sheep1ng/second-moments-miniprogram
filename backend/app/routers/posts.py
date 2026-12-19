@@ -21,6 +21,7 @@ from ..models import (
     PostImage,
     PostLike,
     Session as AuthSession,
+    User,
 )
 from ..schemas import (
     CommentAuthorResponse,
@@ -56,8 +57,11 @@ POST_DEPENDENT_TABLES = (
 
 def serialize_post(
     post: Post,
+    *,
     comment_count: int,
     like_count: int,
+    ai_comment_count: int,
+    ai_like_count: int,
     unread_count: int,
 ) -> PostResponse:
     return PostResponse(
@@ -82,7 +86,9 @@ def serialize_post(
         ],
         created_at=post.created_at,
         like_count=like_count,
+        ai_like_count=ai_like_count,
         comment_count=comment_count,
+        ai_comment_count=ai_comment_count,
         unread_count=unread_count,
     )
 
@@ -126,6 +132,15 @@ def build_post_statement():
         .group_by(Comment.post_id)
         .subquery()
     )
+    ai_comment_counts = (
+        select(
+            Comment.post_id.label("post_id"),
+            func.count(Comment.id).label("ai_comment_count"),
+        )
+        .where(Comment.source == "ai")
+        .group_by(Comment.post_id)
+        .subquery()
+    )
     like_counts = (
         select(
             PostLike.post_id.label("post_id"),
@@ -134,14 +149,28 @@ def build_post_statement():
         .group_by(PostLike.post_id)
         .subquery()
     )
+    ai_like_counts = (
+        select(
+            PostLike.post_id.label("post_id"),
+            func.count(PostLike.id).label("ai_like_count"),
+        )
+        .join(User, User.id == PostLike.user_id)
+        .where(User.account_type == "ai")
+        .group_by(PostLike.post_id)
+        .subquery()
+    )
     return (
         select(
             Post,
             func.coalesce(comment_counts.c.comment_count, 0),
             func.coalesce(like_counts.c.like_count, 0),
+            func.coalesce(ai_comment_counts.c.ai_comment_count, 0),
+            func.coalesce(ai_like_counts.c.ai_like_count, 0),
         )
         .outerjoin(comment_counts, comment_counts.c.post_id == Post.id)
         .outerjoin(like_counts, like_counts.c.post_id == Post.id)
+        .outerjoin(ai_comment_counts, ai_comment_counts.c.post_id == Post.id)
+        .outerjoin(ai_like_counts, ai_like_counts.c.post_id == Post.id)
         .options(
             joinedload(Post.author),
             selectinload(Post.images),
@@ -153,7 +182,7 @@ def get_post_row(
     db: OrmSession,
     post_id: int,
     owner_user_id: int,
-) -> tuple[Post, int, int] | None:
+) -> tuple[Post, int, int, int, int] | None:
     row = db.execute(
         build_post_statement().where(
             Post.id == post_id,
@@ -162,7 +191,7 @@ def get_post_row(
     ).one_or_none()
     if row is None:
         return None
-    return row[0], int(row[1]), int(row[2])
+    return row[0], int(row[1]), int(row[2]), int(row[3]), int(row[4])
 
 
 def require_owned_post(
@@ -241,16 +270,18 @@ def get_timeline(
     unread_counts = get_unread_counts_by_post(
         db,
         auth_session.user_id,
-        [post.id for post, _comment_count, _like_count in rows],
+        [post.id for post, *_counts in rows],
     )
     return [
         serialize_post(
             post,
-            int(comment_count),
-            int(like_count),
-            unread_counts.get(post.id, 0),
+            comment_count=int(comment_count),
+            like_count=int(like_count),
+            ai_comment_count=int(ai_comment_count),
+            ai_like_count=int(ai_like_count),
+            unread_count=unread_counts.get(post.id, 0),
         )
-        for post, comment_count, like_count in rows
+        for post, comment_count, like_count, ai_comment_count, ai_like_count in rows
     ]
 
 
@@ -351,7 +382,14 @@ def create_post(
             type(error).__name__,
         )
     db.commit()
-    return serialize_post(post, 0, 0, 0)
+    return serialize_post(
+        post,
+        comment_count=0,
+        like_count=0,
+        ai_comment_count=0,
+        ai_like_count=0,
+        unread_count=0,
+    )
 
 
 @router.get(
@@ -376,7 +414,7 @@ def get_post_detail(
     row = get_post_row(db, post_id, auth_session.user_id)
     if row is None:
         raise APIError(404, "POST_NOT_FOUND", "帖子不存在或已被删除")
-    post, comment_count, like_count = row
+    post, comment_count, like_count, ai_comment_count, ai_like_count = row
     likes = db.scalars(
         select(PostLike)
         .options(joinedload(PostLike.user))
@@ -385,9 +423,15 @@ def get_post_detail(
     ).all()
     base = serialize_post(
         post,
-        comment_count,
-        like_count,
-        count_unread_interactions(db, auth_session.user_id, post_id),
+        comment_count=comment_count,
+        like_count=like_count,
+        ai_comment_count=ai_comment_count,
+        ai_like_count=ai_like_count,
+        unread_count=count_unread_interactions(
+            db,
+            auth_session.user_id,
+            post_id,
+        ),
     )
     return PostDetailResponse(
         **base.model_dump(),

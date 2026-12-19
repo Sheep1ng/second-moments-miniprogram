@@ -143,11 +143,30 @@
   gap: 20rpx;
 }
 
-.profile-ai-switch {
-  margin-top: 2rpx;
+.profile-ai-control {
   flex: none;
-  transform: scale(0.9);
-  transform-origin: right top;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6rpx;
+}
+
+.profile-ai-status {
+  color: #748294;
+  font-size: 19rpx;
+  font-weight: 600;
+  line-height: 1.35;
+  white-space: nowrap;
+}
+
+.profile-ai-status-on {
+  color: #3F73B8;
+}
+
+.profile-ai-switch {
+  flex: none;
+  transform: scale(0.86);
+  transform-origin: center;
 }
 
 .profile-entry-copy {

@@ -53,16 +53,20 @@
       </view>
       <view class="profile-entry profile-ai-entry">
         <view class="profile-entry-copy">
-          <text class="profile-entry-title">隐私与 AI 互动</text>
-          <text class="profile-entry-note">朋友圈仅当前账号可见。允许 AI 居民参与时，新的点赞、评论和回复会明确标注为 AI 生成，相关内容可能会发送给模型服务处理。</text>
+          <text class="profile-entry-title">AI 居民互动</text>
+          <text class="profile-entry-note">开启后，新的 AI 点赞、评论和回复会明确标注为 AI 生成，内容可能会发送给模型服务处理。关闭后仅停止后续互动，历史互动仍保留。</text>
         </view>
-        <switch
-          class="profile-ai-switch"
-          checked="{{aiEnabled}}"
-          disabled="{{isUpdatingAiEnabled}}"
-          color="#3F73B8"
-          bindchange="onAiEnabledChange"
-        />
+        <view class="profile-ai-control">
+          <text class="profile-ai-status {{aiEnabled ? 'profile-ai-status-on' : ''}}">{{aiStatusText}}</text>
+          <switch
+            class="profile-ai-switch"
+            checked="{{aiEnabled}}"
+            disabled="{{isUpdatingAiEnabled}}"
+            color="#3F73B8"
+            aria-label="允许 AI 居民互动"
+            bindchange="onAiEnabledChange"
+          />
+        </view>
       </view>
     </view>
 
