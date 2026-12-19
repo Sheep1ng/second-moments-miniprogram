@@ -1,6 +1,7 @@
 {
-  "navigationBarTitleText": "朋友圈详情",
+  "navigationBarTitleText": "详情",
   "enablePullDownRefresh": true,
-  "backgroundColor": "#F4F7FB",
+  "navigationBarBackgroundColor": "#F7F7F7",
+  "backgroundColor": "#F7F7F7",
   "backgroundTextStyle": "dark"
 }

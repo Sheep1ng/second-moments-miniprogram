@@ -1,0 +1,53 @@
+<view
+  class="moments-cover {{compact ? 'moments-cover-compact' : ''}}"
+  style="{{heightStyle}}"
+  aria-hidden="true"
+>
+  <view class="cover-art">
+    <view class="cover-sun"></view>
+    <view class="cover-cloud cover-cloud-one"></view>
+    <view class="cover-cloud cover-cloud-two"></view>
+    <view class="cover-hill cover-hill-far"></view>
+    <view class="cover-hill cover-hill-near"></view>
+
+    <view class="cover-tree cover-tree-left">
+      <view class="tree-crown tree-crown-one"></view>
+      <view class="tree-crown tree-crown-two"></view>
+      <view class="tree-trunk"></view>
+    </view>
+    <view class="cover-tree cover-tree-right">
+      <view class="tree-crown tree-crown-one"></view>
+      <view class="tree-crown tree-crown-two"></view>
+      <view class="tree-trunk"></view>
+    </view>
+
+    <view class="cover-house">
+      <view class="house-chimney">
+        <view class="chimney-smoke chimney-smoke-one"></view>
+        <view class="chimney-smoke chimney-smoke-two"></view>
+      </view>
+      <view class="house-roof"></view>
+      <view class="house-body">
+        <view class="house-window house-window-left">
+          <view class="window-pane"></view>
+        </view>
+        <view class="house-window house-window-right">
+          <view class="window-pane"></view>
+        </view>
+        <view class="house-door"></view>
+      </view>
+    </view>
+
+    <view class="cover-fence">
+      <view class="fence-post fence-post-one"></view>
+      <view class="fence-post fence-post-two"></view>
+      <view class="fence-post fence-post-three"></view>
+      <view class="fence-post fence-post-four"></view>
+      <view class="fence-rail"></view>
+    </view>
+
+    <view class="cover-ground"></view>
+    <view class="cover-path"></view>
+    <view class="cover-foreground"></view>
+  </view>
+</view>

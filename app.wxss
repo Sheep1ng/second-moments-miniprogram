@@ -1,191 +1,89 @@
 /**app.wxss**/
 page {
   min-height: 100%;
-  background: #F4F7FB;
-  color: #263445;
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  background: #F7F7F7;
+  color: #191919;
+  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Segoe UI", sans-serif;
+  -webkit-font-smoothing: antialiased;
 }
 
-.container {
-  height: 100%;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: space-between;
-  padding: 200rpx 0;
+view,
+text,
+button,
+input,
+textarea,
+image {
   box-sizing: border-box;
+}
+
+button {
+  font-family: inherit;
 }
 
 .page-shell {
   min-height: 100vh;
-  padding: 72rpx 32rpx 120rpx;
   box-sizing: border-box;
-  background: #F4F7FB;
-}
-
-.page-kicker {
-  display: block;
-  margin-bottom: 28rpx;
-  color: #3F73B8;
-  font-size: 22rpx;
-  font-weight: 600;
-  letter-spacing: 3rpx;
-  text-transform: uppercase;
-}
-
-.page-card {
-  padding: 44rpx 36rpx;
-  border: 1rpx solid #E1E8F0;
-  border-radius: 28rpx;
   background: #FFFFFF;
-  box-shadow: 0 14rpx 38rpx rgba(38, 52, 69, 0.07);
-}
-
-.page-title {
-  display: block;
-  margin-bottom: 20rpx;
-  color: #263445;
-  font-size: 48rpx;
-  font-weight: 700;
-  line-height: 1.25;
-}
-
-.page-description {
-  display: block;
-  color: #748294;
-  font-size: 28rpx;
-  line-height: 1.75;
-}
-
-.status-row {
-  display: flex;
-  align-items: center;
-  gap: 14rpx;
-  margin-top: 36rpx;
-  padding-top: 28rpx;
-  border-top: 1rpx solid #E1E8F0;
-  color: #748294;
-  font-size: 24rpx;
-}
-
-.status-dot {
-  width: 14rpx;
-  height: 14rpx;
-  border-radius: 50%;
-  background: #6B9BD8;
 }
 
 .default-avatar {
-  width: 144rpx;
-  height: 144rpx;
-  margin-bottom: 30rpx;
-  border: 4rpx solid #FFFFFF;
-  border-radius: 50%;
-  background: #EAF2FC;
-  box-shadow: 0 12rpx 30rpx rgba(63, 115, 184, 0.14);
-}
-
-.page-topbar {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 24rpx;
-  margin-bottom: 32rpx;
-}
-
-.page-topbar .page-kicker {
-  margin-bottom: 10rpx;
-}
-
-.page-topbar .page-title {
-  margin-bottom: 0;
-  font-size: 42rpx;
-}
-
-.user-chip {
-  max-width: 250rpx;
-  display: flex;
-  align-items: center;
-  gap: 12rpx;
-  padding: 10rpx 18rpx 10rpx 10rpx;
-  border: 1rpx solid #E1E8F0;
-  border-radius: 999rpx;
-  background: #FFFFFF;
-  box-sizing: border-box;
-  color: #263445;
-  font-size: 23rpx;
-}
-
-.user-chip text {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.user-avatar {
-  width: 48rpx;
-  height: 48rpx;
-  flex: none;
-  border-radius: 50%;
-  background: #EAF2FC;
+  background: #EAF0F5;
 }
 
 .guard-card {
   min-height: 390rpx;
-  padding: 62rpx 44rpx;
+  margin: 40rpx 32rpx;
+  padding: 64rpx 44rpx;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  border: 1rpx solid #E1E8F0;
-  border-radius: 30rpx;
+  border-radius: 24rpx;
   box-sizing: border-box;
   background: #FFFFFF;
-  box-shadow: 0 14rpx 38rpx rgba(38, 52, 69, 0.07);
   text-align: center;
 }
 
 .guard-spinner {
-  width: 48rpx;
-  height: 48rpx;
-  margin-bottom: 30rpx;
-  border: 5rpx solid #E1E8F0;
-  border-top-color: #3F73B8;
+  width: 46rpx;
+  height: 46rpx;
+  margin-bottom: 28rpx;
+  border: 5rpx solid #E4E4E4;
+  border-top-color: #576B95;
   border-radius: 50%;
   animation: guard-spin 0.9s linear infinite;
 }
 
 .guard-kicker {
-  margin-bottom: 18rpx;
-  color: #3F73B8;
-  font-size: 19rpx;
-  font-weight: 600;
-  letter-spacing: 3rpx;
-  text-transform: uppercase;
+  margin-bottom: 16rpx;
+  color: #8C8C8C;
+  font-size: 20rpx;
+  letter-spacing: 2rpx;
 }
 
 .guard-title {
-  color: #263445;
-  font-size: 34rpx;
-  font-weight: 700;
+  color: #191919;
+  font-size: 32rpx;
+  font-weight: 600;
 }
 
 .guard-message {
-  margin-top: 16rpx;
-  color: #748294;
+  margin-top: 14rpx;
+  color: #8C8C8C;
   font-size: 25rpx;
   line-height: 1.65;
 }
 
 .guard-button {
-  height: 76rpx;
-  margin-top: 34rpx;
+  height: 78rpx;
+  margin-top: 32rpx;
   padding: 0 42rpx;
-  border-radius: 18rpx;
+  border: 0;
+  border-radius: 12rpx;
   background: #3F73B8;
   color: #FFFFFF;
-  font-size: 25rpx;
-  line-height: 76rpx;
+  font-size: 26rpx;
+  line-height: 78rpx;
 }
 
 .guard-button::after {

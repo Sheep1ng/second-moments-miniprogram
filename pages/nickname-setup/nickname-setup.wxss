@@ -1,74 +1,69 @@
 .onboarding-shell {
   min-height: 100vh;
-  padding: 72rpx 38rpx 60rpx;
-  box-sizing: border-box;
-  background: #F4F7FB;
+  padding: 68rpx 34rpx 56rpx;
+  background: linear-gradient(180deg, #F1F5F8 0%, #FFFFFF 48%);
 }
 
 .onboarding-heading {
-  margin-bottom: 42rpx;
+  margin-bottom: 38rpx;
 }
 
 .onboarding-kicker {
   display: block;
-  margin-bottom: 18rpx;
-  color: #3F73B8;
-  font-size: 20rpx;
+  margin-bottom: 14rpx;
+  color: #576B95;
+  font-size: 23rpx;
   font-weight: 600;
-  letter-spacing: 3rpx;
+  letter-spacing: 2rpx;
 }
 
 .onboarding-title {
   display: block;
-  color: #263445;
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  font-size: 52rpx;
+  color: #191919;
+  font-size: 48rpx;
   font-weight: 700;
-  letter-spacing: 2rpx;
-  line-height: 1.25;
+  line-height: 1.3;
 }
 
 .onboarding-description {
   display: block;
-  margin-top: 16rpx;
-  color: #748294;
+  margin-top: 14rpx;
+  color: #8C8C8C;
   font-size: 26rpx;
-  line-height: 1.7;
+  line-height: 1.65;
 }
 
 .onboarding-card {
-  padding: 50rpx 38rpx 38rpx;
-  border: 1rpx solid #E1E8F0;
-  border-radius: 34rpx;
+  padding: 44rpx 34rpx 34rpx;
+  border-radius: 20rpx;
   background: #FFFFFF;
-  box-shadow: 0 20rpx 52rpx rgba(38, 52, 69, 0.08);
+  box-shadow: 0 16rpx 46rpx rgba(30, 42, 54, 0.07);
 }
 
 .avatar-frame {
   position: relative;
-  width: 166rpx;
-  height: 166rpx;
-  margin: 0 auto 28rpx;
+  width: 156rpx;
+  height: 156rpx;
+  margin: 0 auto 24rpx;
 }
 
 .avatar-image {
-  width: 166rpx;
-  height: 166rpx;
-  border: 5rpx solid #FFFFFF;
-  border-radius: 50%;
-  box-sizing: border-box;
-  background: #EAF2FC;
-  box-shadow: 0 16rpx 34rpx rgba(63, 115, 184, 0.16);
+  width: 156rpx;
+  height: 156rpx;
+  border: 4rpx solid #FFFFFF;
+  border-radius: 20rpx;
+  background: #EAF0F5;
+  box-shadow: 0 10rpx 28rpx rgba(34, 48, 60, 0.12);
 }
 
 .avatar-badge {
   position: absolute;
-  right: -22rpx;
-  bottom: -4rpx;
-  padding: 8rpx 15rpx;
+  right: -20rpx;
+  bottom: -6rpx;
+  padding: 7rpx 14rpx;
   border: 2rpx solid #FFFFFF;
-  border-radius: 18rpx;
-  background: #3F73B8;
+  border-radius: 10rpx;
+  background: #576B95;
   color: #FFFFFF;
   font-size: 18rpx;
   line-height: 1.2;
@@ -77,80 +72,67 @@
 
 .phone-note {
   display: block;
-  margin-bottom: 42rpx;
-  color: #748294;
+  margin-bottom: 38rpx;
+  color: #8C8C8C;
   font-size: 24rpx;
   text-align: center;
 }
 
 .field-label {
   display: block;
-  margin-bottom: 14rpx;
-  color: #263445;
+  margin-bottom: 12rpx;
+  color: #555555;
   font-size: 24rpx;
   font-weight: 600;
 }
 
 .nickname-input-row {
+  height: 100rpx;
+  padding: 0 22rpx 0 26rpx;
   display: flex;
   align-items: center;
-  height: 104rpx;
-  padding: 0 24rpx 0 28rpx;
-  border: 2rpx solid #E1E8F0;
-  border-radius: 20rpx;
-  background: #F4F7FB;
-  box-sizing: border-box;
+  border: 1rpx solid #E6E6E6;
+  border-radius: 14rpx;
+  background: #F7F7F7;
 }
 
 .nickname-input {
   min-width: 0;
-  height: 100rpx;
+  height: 96rpx;
   flex: 1;
-  color: #263445;
+  color: #191919;
   font-size: 32rpx;
 }
 
 .nickname-counter {
-  margin-left: 18rpx;
-  color: #748294;
+  margin-left: 16rpx;
+  color: #A0A0A0;
   font-size: 22rpx;
 }
 
 .field-placeholder {
-  color: #748294;
+  color: #A8A8A8;
   font-size: 28rpx;
 }
 
 .form-error {
-  display: flex;
-  align-items: flex-start;
-  gap: 12rpx;
-  margin-top: 20rpx;
-  color: #B84444;
+  margin-top: 18rpx;
+  color: #D9534F;
   font-size: 24rpx;
-  line-height: 1.55;
-}
-
-.error-dot {
-  width: 10rpx;
-  height: 10rpx;
-  margin-top: 12rpx;
-  flex: none;
-  border-radius: 50%;
-  background: #B84444;
+  line-height: 1.5;
 }
 
 .primary-button {
-  height: 96rpx;
-  margin-top: 34rpx;
+  height: 92rpx;
+  margin-top: 30rpx;
   padding: 0;
-  border-radius: 20rpx;
+  border: 0;
+  border-radius: 14rpx;
   background: #3F73B8;
   color: #FFFFFF;
   font-size: 30rpx;
   font-weight: 600;
-  line-height: 96rpx;
-  letter-spacing: 2rpx;
+  line-height: 92rpx;
 }
 
 .primary-button::after,
@@ -164,34 +146,25 @@
 
 .primary-button[disabled] {
   background: #A8BADC;
-  color: rgba(255, 255, 255, 0.88);
+  color: rgba(255, 255, 255, 0.9);
 }
 
 .change-phone-button {
-  height: 76rpx;
-  margin-top: 16rpx;
+  height: 74rpx;
+  margin-top: 14rpx;
   padding: 0;
+  border: 0;
   background: transparent;
-  color: #3F73B8;
+  color: #576B95;
   font-size: 25rpx;
-  line-height: 76rpx;
+  line-height: 74rpx;
 }
 
 .nickname-hint {
-  display: flex;
-  gap: 16rpx;
-  margin-top: 24rpx;
-  padding-top: 24rpx;
-  border-top: 1rpx solid #E1E8F0;
-  color: #748294;
+  margin-top: 22rpx;
+  padding-top: 22rpx;
+  border-top: 1rpx solid #ECECEC;
+  color: #8C8C8C;
   font-size: 22rpx;
   line-height: 1.65;
-}
-
-.hint-line {
-  width: 4rpx;
-  min-height: 54rpx;
-  flex: none;
-  border-radius: 4rpx;
-  background: #6B9BD8;
 }

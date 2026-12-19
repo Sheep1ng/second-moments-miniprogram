@@ -1,84 +1,179 @@
-<view class="page-shell profile-shell">
-  <view wx:if="{{authStatus === 'checking'}}" class="guard-card">
-    <view class="guard-spinner"></view>
-    <text class="guard-title">正在确认登录状态</text>
-    <text class="guard-message">请稍候，正在读取账号信息。</text>
+<view class="profile-page">
+  <view wx:if="{{authStatus === 'checking'}}" class="profile-guard">
+    <view class="guard-card">
+      <view class="guard-spinner"></view>
+      <text class="guard-title">正在打开我的空间</text>
+      <text class="guard-message">请稍候，正在读取账号和朋友圈记录。</text>
+    </view>
   </view>
 
-  <view wx:elif="{{authStatus === 'error'}}" class="guard-card">
-    <text class="guard-kicker">Connection interrupted</text>
-    <text class="guard-title">暂时无法读取账号信息</text>
-    <text class="guard-message">{{authError}}</text>
-    <button class="guard-button" bindtap="onRetryAuth">重新验证</button>
+  <view wx:elif="{{authStatus === 'error'}}" class="profile-guard">
+    <view class="guard-card">
+      <text class="guard-title">暂时无法读取账号信息</text>
+      <text class="guard-message">{{authError}}</text>
+      <button class="guard-button" bindtap="onRetryAuth">重新验证</button>
+    </view>
   </view>
 
   <block wx:else>
-    <view class="profile-topbar">
-      <view>
-        <text class="page-kicker">MY MOMENTS · PROFILE</text>
-        <text class="page-title">{{pageTitle}}</text>
+    <view class="profile-cover-wrap">
+      <moments-cover compact="{{true}}"></moments-cover>
+      <view class="profile-cover-identity">
+        <view class="profile-cover-copy">
+          <text class="profile-cover-name">{{currentUser.nickname}}</text>
+          <text class="profile-cover-phone">{{currentUser.phoneMasked}}</text>
+        </view>
+        <image class="profile-cover-avatar" src="{{avatarUrl}}" mode="aspectFill"></image>
       </view>
-      <text class="private-badge">私人空间</text>
     </view>
 
-    <view class="profile-card">
-      <image class="profile-avatar" src="{{avatarUrl}}" mode="aspectFill"></image>
-      <text class="profile-avatar-note">默认头像</text>
-      <text class="profile-nickname">{{currentUser.nickname}}</text>
-      <text class="profile-phone">{{currentUser.phoneMasked}}</text>
+    <view class="quick-actions">
       <view
-        class="profile-edit-nickname"
-        hover-class="profile-edit-nickname-hover"
-        bindtap="onOpenNicknameEditor"
+        class="quick-tile"
+        hover-class="quick-tile-hover"
+        bindtap="onOpenPublish"
       >
-        修改昵称
+        <view class="quick-icon quick-camera-icon">
+          <view class="quick-camera-lens"></view>
+        </view>
+        <text class="quick-title">发表</text>
+        <text class="quick-note">记录此刻</text>
       </view>
-      <view class="profile-privacy-row">
-        <view class="profile-privacy-dot"></view>
-        <text>内容仅当前账号可见，同一账号可跨设备查看</text>
-      </view>
-    </view>
-
-    <view class="profile-section">
       <view
-        class="profile-entry"
-        hover-class="profile-entry-hover"
-        bindtap="onOpenFeed"
+        class="quick-tile"
+        hover-class="quick-tile-hover"
+        bindtap="onOpenInteractionSettings"
       >
-        <view class="profile-entry-copy">
-          <text class="profile-entry-title">我的朋友圈</text>
-          <text class="profile-entry-note">查看你发布的文字与图片</text>
+        <view class="quick-icon quick-more-icon">
+          <text>···</text>
         </view>
-        <text class="profile-entry-arrow">›</text>
-      </view>
-      <view class="profile-entry profile-ai-entry">
-        <view class="profile-entry-copy">
-          <text class="profile-entry-title">AI 居民互动</text>
-          <text class="profile-entry-note">开启后，新的 AI 点赞、评论和回复会明确标注为 AI 生成，内容可能会发送给模型服务处理。关闭后仅停止后续互动，历史互动仍保留。</text>
-        </view>
-        <view class="profile-ai-control">
-          <text class="profile-ai-status {{aiEnabled ? 'profile-ai-status-on' : ''}}">{{aiStatusText}}</text>
-          <switch
-            class="profile-ai-switch"
-            checked="{{aiEnabled}}"
-            disabled="{{isUpdatingAiEnabled}}"
-            color="#3F73B8"
-            aria-label="允许 AI 居民互动"
-            bindchange="onAiEnabledChange"
-          />
-        </view>
+        <text class="quick-title">互动设置</text>
+        <text class="quick-note">新回应与开关</text>
       </view>
     </view>
 
-    <button
-      class="logout-button"
-      loading="{{isLoggingOut}}"
-      disabled="{{isLoggingOut}}"
-      hover-class="logout-button-hover"
-      bindtap="onLogoutTap"
-    >
-      退出登录
-    </button>
+    <view class="album-section">
+      <view class="section-heading">
+        <text class="section-title">我的记录</text>
+        <text class="section-note">按日期整理</text>
+      </view>
+
+      <view wx:if="{{postsLoading && !hasLoadedAlbum}}" class="album-loading">
+        <view wx:for="{{[1, 2]}}" wx:key="*this" class="album-skeleton">
+          <view class="album-skeleton-date"></view>
+          <view class="album-skeleton-images"></view>
+          <view class="album-skeleton-lines">
+            <view></view>
+            <view></view>
+          </view>
+        </view>
+      </view>
+
+      <view wx:elif="{{albumError && !hasLoadedAlbum}}" class="album-state">
+        <text class="album-state-title">记录暂时没有加载出来</text>
+        <text class="album-state-message">{{albumError}}</text>
+        <text class="album-retry" bindtap="onRetryAlbum">重新加载</text>
+      </view>
+
+      <view wx:elif="{{hasLoadedAlbum && albumGroups.length === 0}}" class="album-state">
+        <text class="album-state-title">还没有记录</text>
+        <text class="album-state-message">发表第一条朋友圈后，会按日期出现在这里。</text>
+        <text class="album-retry" bindtap="onOpenPublish">去发表</text>
+      </view>
+
+      <block wx:else>
+        <view wx:if="{{albumError}}" class="album-inline-error">
+          <text>{{albumError}}</text>
+          <text bindtap="onRetryAlbum">重试</text>
+        </view>
+        <view
+          wx:for="{{albumGroups}}"
+          wx:key="key"
+          wx:for-item="group"
+          class="album-group"
+        >
+          <view class="album-date">
+            <text class="album-date-primary">{{group.primary}}</text>
+            <text wx:if="{{group.secondary}}" class="album-date-secondary">{{group.secondary}}</text>
+          </view>
+          <view class="album-group-items">
+            <view
+              wx:for="{{group.items}}"
+              wx:key="id"
+              wx:for-item="entry"
+              class="album-entry"
+              hover-class="album-entry-hover"
+              data-id="{{entry.id}}"
+              bindtap="onOpenPost"
+            >
+              <view
+                wx:if="{{entry.images.length}}"
+                class="album-image-grid album-image-grid-{{entry.images.length}}"
+              >
+                <image
+                  wx:for="{{entry.images}}"
+                  wx:key="id"
+                  wx:for-item="image"
+                  class="album-image"
+                  src="{{image.displayUrl}}"
+                  mode="aspectFill"
+                ></image>
+              </view>
+              <view class="album-entry-copy">
+                <text wx:if="{{entry.content}}" class="album-entry-text">{{entry.content}}</text>
+                <text class="album-entry-time">{{entry.displayTime}}</text>
+              </view>
+            </view>
+          </view>
+        </view>
+      </block>
+    </view>
+
+    <view id="interaction-settings" class="settings-section">
+      <view class="section-heading settings-heading">
+        <text class="section-title">账号与互动</text>
+      </view>
+
+      <view class="settings-group">
+        <view class="settings-row">
+          <image class="settings-avatar" src="{{avatarUrl}}" mode="aspectFill"></image>
+          <view class="settings-copy">
+            <text class="settings-title">{{currentUser.nickname}}</text>
+            <text class="settings-note">{{currentUser.phoneMasked}} · 默认头像</text>
+          </view>
+          <view
+            class="settings-action"
+            hover-class="settings-action-hover"
+            bindtap="onOpenNicknameEditor"
+          >修改昵称</view>
+        </view>
+
+        <view class="settings-row settings-interaction-row">
+          <view class="settings-copy">
+            <text class="settings-title">虚拟伙伴互动</text>
+            <text class="settings-note">开启后，新发布的朋友圈会收到伙伴的点赞与回应；关闭后不再创建新互动，历史互动仍保留。</text>
+          </view>
+          <view class="settings-switch-wrap">
+            <text class="settings-status {{aiEnabled ? 'settings-status-on' : ''}}">{{aiStatusText}}</text>
+            <switch
+              checked="{{aiEnabled}}"
+              disabled="{{isUpdatingAiEnabled}}"
+              color="#3F73B8"
+              aria-label="允许虚拟伙伴互动"
+              bindchange="onAiEnabledChange"
+            />
+          </view>
+        </view>
+      </view>
+
+      <button
+        class="logout-button"
+        loading="{{isLoggingOut}}"
+        disabled="{{isLoggingOut}}"
+        hover-class="logout-button-hover"
+        bindtap="onLogoutTap"
+      >退出登录</button>
+    </view>
   </block>
 
   <view
@@ -88,9 +183,8 @@
     bindtap="onCloseNicknameEditor"
   >
     <view class="nickname-modal" catchtap="noop">
-      <text class="nickname-modal-kicker">EDIT NICKNAME</text>
       <text class="nickname-modal-title">修改昵称</text>
-      <text class="nickname-modal-note">允许与其他用户或 AI 居民使用相同昵称。</text>
+      <text class="nickname-modal-note">昵称允许与其他用户或伙伴相同。</text>
 
       <view class="nickname-modal-field">
         <input
@@ -110,7 +204,6 @@
       </view>
 
       <view wx:if="{{nicknameError}}" class="nickname-modal-error">
-        <view class="nickname-modal-error-dot"></view>
         <text>{{nicknameError}}</text>
       </view>
 
@@ -120,18 +213,14 @@
           disabled="{{isUpdatingNickname}}"
           hover-class="nickname-modal-cancel-hover"
           bindtap="onCloseNicknameEditor"
-        >
-          取消
-        </button>
+        >取消</button>
         <button
           class="nickname-modal-save"
           loading="{{isUpdatingNickname}}"
           disabled="{{isUpdatingNickname}}"
           hover-class="nickname-modal-save-hover"
           bindtap="onSaveNickname"
-        >
-          {{isUpdatingNickname ? '正在保存' : '保存'}}
-        </button>
+        >{{isUpdatingNickname ? '保存中' : '保存'}}</button>
       </view>
     </view>
   </view>

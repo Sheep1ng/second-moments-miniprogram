@@ -2,8 +2,27 @@ const api = require('../../utils/api')
 const session = require('../../utils/session')
 const config = require('../../config')
 const { formatRelativeTime } = require('../../utils/util')
+const { normalizeComments } = require('../../utils/comments')
 
-const DEFAULT_COMMENT_PLACEHOLDER = '写下你的评论…'
+const DEFAULT_COMMENT_PLACEHOLDER = '发表评论：'
+
+function buildSingleImageSize(image) {
+  if (!image) {
+    return { width: 0, height: 0 }
+  }
+  const ratio = Math.max(Number(image.width) || 1, 1) /
+    Math.max(Number(image.height) || 1, 1)
+  if (ratio >= 1) {
+    return {
+      width: 500,
+      height: Math.min(620, Math.max(260, Math.round(500 / ratio)))
+    }
+  }
+  return {
+    width: Math.min(500, Math.max(300, Math.round(620 * ratio))),
+    height: 620
+  }
+}
 
 function toNonNegativeCount(value, fallback = 0) {
   if (value === undefined || value === null || value === '') {
@@ -13,46 +32,6 @@ function toNonNegativeCount(value, fallback = 0) {
   return Number.isFinite(count) && count >= 0
     ? Math.floor(count)
     : fallback
-}
-
-function normalizeComments(rawComments) {
-  return (Array.isArray(rawComments) ? rawComments : [])
-    .map(comment => {
-      const author = comment.author || {}
-      const replyToUser = comment.replyToUser || null
-      const authorNickname = author.nickname || '未知用户'
-      const replyToNickname = replyToUser
-        ? replyToUser.nickname || '未知用户'
-        : ''
-      const isAi =
-        comment.source === 'ai' || Boolean(author.isAi)
-      const replyTargetIsAi = Boolean(replyToUser && replyToUser.isAi)
-
-      return Object.assign({}, comment, {
-        author: Object.assign({}, author, {
-          nickname: authorNickname,
-          isAi
-        }),
-        authorAvatar: api.resolveAssetUrl(author.avatarUrl),
-        replyToUser: replyToUser
-          ? Object.assign({}, replyToUser, {
-              nickname: replyToNickname,
-              isAi: replyTargetIsAi
-            })
-          : null,
-        isAi,
-        isReply: Boolean(comment.parentCommentId),
-        replyTargetIsAi,
-        replyLabel: comment.parentCommentId
-          ? `回复 @${replyToNickname || '原评论'}${replyTargetIsAi ? '（AI）' : ''}`
-          : '',
-        displayTime: formatRelativeTime(comment.createdAt)
-      })
-    })
-    .sort((left, right) => {
-      const timeDiff = Number(left.createdAt) - Number(right.createdAt)
-      return timeDiff || Number(left.id) - Number(right.id)
-    })
 }
 
 function normalizeLikes(rawLikes) {
@@ -89,11 +68,16 @@ Page({
     commentInputFocus: false,
     canSubmitComment: false,
     isSubmittingComment: false,
-    maxCommentLength: config.maxCommentLength
+    maxCommentLength: config.maxCommentLength,
+    showEmojiPicker: false,
+    emojis: ['😊', '🥰', '😂', '👍', '✨', '🌙', '☁️', '🌷', '🍰', '❤️', '🎉', '😭'],
+    showMoreMenu: false
   },
 
   onLoad(options) {
     const postId = Number(options && options.id)
+    this._focusCommentFromRoute = Boolean(options && options.focus === 'comment')
+    this._replyTargetCommentId = Number(options && options.replyTo) || 0
     this.setData({ postId })
     this.verifySession()
   },
@@ -164,6 +148,21 @@ Page({
     ])
     if (this.data.post && !this.data.postError && !this.data.isNotFound) {
       await this.markPostInteractionsRead()
+      if (this._replyTargetCommentId) {
+        const target = this.data.comments.find(
+          comment =>
+            Number(comment.id) === Number(this._replyTargetCommentId)
+        )
+        this._replyTargetCommentId = 0
+        if (target) {
+          this.applyReplyTarget(target)
+          return
+        }
+      }
+      if (this._focusCommentFromRoute) {
+        this._focusCommentFromRoute = false
+        this.setData({ commentInputFocus: true })
+      }
     }
   },
 
@@ -181,13 +180,17 @@ Page({
         return
       }
       const images = (Array.isArray(post.images) ? post.images : []).map(
-        image => {
-          const previewHeight = Math.round(
-            630 * (Number(image.height) / Math.max(Number(image.width), 1))
-          )
+        (image, index) => {
+          const displayUrl = api.resolveAssetUrl(image.url)
+          const singleSize =
+            (Array.isArray(post.images) ? post.images.length : 0) === 1
+              ? buildSingleImageSize(image)
+              : { width: 0, height: 0 }
           return Object.assign({}, image, {
-            displayUrl: api.resolveAssetUrl(image.url),
-            previewHeight: Math.min(900, Math.max(230, previewHeight))
+            id: image.id || `${image.url || 'image'}-${index}`,
+            displayUrl,
+            singleWidth: singleSize.width,
+            singleHeight: singleSize.height
           })
         }
       )
@@ -294,13 +297,59 @@ Page({
     const commentDraft = event.detail.value || ''
     this.setData({
       commentDraft,
+      showEmojiPicker: false,
       canSubmitComment:
         !this.data.isSubmittingComment && Boolean(commentDraft.trim())
     })
   },
 
+  onCommentFocus() {
+    this.setData({
+      commentInputFocus: true,
+      showEmojiPicker: false,
+      showMoreMenu: false
+    })
+  },
+
   onCommentBlur() {
     this.setData({ commentInputFocus: false })
+  },
+
+  onToggleEmojiPicker() {
+    if (this.data.isSubmittingComment) {
+      return
+    }
+    this.setData({
+      showEmojiPicker: !this.data.showEmojiPicker,
+      commentInputFocus: false,
+      showMoreMenu: false
+    })
+  },
+
+  onSelectEmoji(event) {
+    if (this.data.isSubmittingComment) {
+      return
+    }
+    const emoji = event.currentTarget.dataset.emoji || ''
+    if (!emoji) {
+      return
+    }
+    const nextDraft = Array.from(
+      `${this.data.commentDraft || ''}${emoji}`
+    )
+    if (nextDraft.length > this.data.maxCommentLength) {
+      wx.showToast({
+        title: `评论不能超过 ${this.data.maxCommentLength} 个字符`,
+        icon: 'none'
+      })
+      return
+    }
+    const commentDraft = nextDraft.join('')
+    this.setData({
+      commentDraft,
+      canSubmitComment:
+        !this.data.isSubmittingComment && Boolean(commentDraft.trim())
+    })
   },
 
   onSelectReply(event) {
@@ -311,6 +360,10 @@ Page({
     if (!target) {
       return
     }
+    this.applyReplyTarget(target)
+  },
+
+  applyReplyTarget(target) {
     const nickname = target.author.nickname || '未知用户'
     this.setData({
       replyTarget: {
@@ -318,8 +371,10 @@ Page({
         nickname,
         isAi: target.isAi
       },
-      commentPlaceholder: `回复 @${nickname}：`,
-      commentInputFocus: true
+      commentPlaceholder: `回复 ${nickname}：`,
+      commentInputFocus: true,
+      showEmojiPicker: false,
+      showMoreMenu: false
     })
   },
 
@@ -327,7 +382,8 @@ Page({
     this.setData({
       replyTarget: null,
       commentPlaceholder: DEFAULT_COMMENT_PLACEHOLDER,
-      commentInputFocus: false
+      commentInputFocus: false,
+      showEmojiPicker: false
     })
   },
 
@@ -364,7 +420,8 @@ Page({
         commentDraft: '',
         replyTarget: null,
         commentPlaceholder: DEFAULT_COMMENT_PLACEHOLDER,
-        commentInputFocus: false
+        commentInputFocus: false,
+        showEmojiPicker: false
       })
       await this.loadPage({ silent: true })
 
@@ -374,8 +431,8 @@ Page({
           this.data.currentUser.aiEnabled !== false
         wx.showToast({
           title: aiEnabled
-            ? '回复成功，对方可能稍后回复'
-            : '回复成功，AI 互动已关闭',
+            ? '伙伴可能会稍后回应'
+            : '回复成功，虚拟伙伴互动已关闭',
           icon: 'none',
           duration: 2400
         })
@@ -427,10 +484,10 @@ Page({
     }
 
     wx.showModal({
-      title: '删除这条朋友圈',
-      content: '删除后，文字、图片和互动记录将无法恢复。',
+      title: '删除这条朋友圈？',
+      content: '删除后文字、图片和互动记录无法恢复。',
       confirmText: '删除',
-      confirmColor: '#B84444',
+      confirmColor: '#D9534F',
       cancelText: '取消',
       success: result => {
         if (result.confirm) {
@@ -478,5 +535,27 @@ Page({
       return
     }
     wx.reLaunch({ url: '/pages/feed/feed' })
+  },
+
+  onToggleMoreMenu() {
+    this.setData({
+      showMoreMenu: !this.data.showMoreMenu,
+      showEmojiPicker: false,
+      commentInputFocus: false
+    })
+  },
+
+  onCloseMoreMenu() {
+    this.setData({ showMoreMenu: false })
+  },
+
+  async onRefreshFromMenu() {
+    this.setData({ showMoreMenu: false })
+    await this.loadPage({ silent: true })
+  },
+
+  onBackFromMenu() {
+    this.setData({ showMoreMenu: false })
+    this.onBackToFeed()
   }
 })

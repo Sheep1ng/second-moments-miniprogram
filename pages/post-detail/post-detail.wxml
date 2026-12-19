@@ -1,212 +1,244 @@
-<view class="page-shell detail-shell">
-  <view wx:if="{{authStatus === 'checking'}}" class="guard-card">
-    <view class="guard-spinner"></view>
-    <text class="guard-title">正在确认登录状态</text>
-    <text class="guard-message">请稍候，正在读取我的朋友圈内容。</text>
+<view class="detail-page">
+  <view wx:if="{{authStatus === 'checking'}}" class="detail-guard">
+    <view class="guard-card">
+      <view class="guard-spinner"></view>
+      <text class="guard-title">正在打开详情</text>
+      <text class="guard-message">请稍候，正在读取这条朋友圈。</text>
+    </view>
   </view>
 
-  <view wx:elif="{{authStatus === 'error'}}" class="guard-card">
-    <text class="guard-kicker">Connection interrupted</text>
-    <text class="guard-title">暂时无法查看这条朋友圈</text>
-    <text class="guard-message">{{authError}}</text>
-    <button class="guard-button" bindtap="onRetryAuth">重新验证</button>
+  <view wx:elif="{{authStatus === 'error'}}" class="detail-guard">
+    <view class="guard-card">
+      <text class="guard-title">暂时无法查看这条朋友圈</text>
+      <text class="guard-message">{{authError}}</text>
+      <button class="guard-button" bindtap="onRetryAuth">重新验证</button>
+    </view>
   </view>
 
   <block wx:else>
-    <view class="detail-nav">
-      <view class="detail-back" hover-class="detail-back-hover" bindtap="onBackToFeed">
-        <text class="detail-back-arrow">‹</text>
-        <text>返回朋友圈</text>
+    <view wx:if="{{isLoadingPost}}" class="detail-loading">
+      <view class="detail-skeleton-avatar"></view>
+      <view class="detail-skeleton-main">
+        <view class="detail-skeleton-line detail-skeleton-name"></view>
+        <view class="detail-skeleton-line"></view>
+        <view class="detail-skeleton-line detail-skeleton-short"></view>
+        <view class="detail-skeleton-image"></view>
       </view>
-      <text class="detail-kicker">MY MOMENTS · DETAIL</text>
     </view>
 
-    <view wx:if="{{isLoadingPost}}" class="detail-loading-card">
-      <view class="detail-loading-line detail-loading-short"></view>
-      <view class="detail-loading-line"></view>
-      <view class="detail-loading-line"></view>
-      <view class="detail-loading-line detail-loading-medium"></view>
-    </view>
-
-    <view wx:elif="{{isNotFound}}" class="detail-state-card">
-      <text class="detail-state-title">朋友圈不可查看</text>
-      <text class="detail-state-message">这条内容不存在，或不属于当前登录账号。</text>
+    <view wx:elif="{{isNotFound}}" class="detail-state">
+      <text class="detail-state-title">这条朋友圈不可查看</text>
+      <text class="detail-state-message">内容不存在，或不属于当前登录账号。</text>
       <button class="detail-state-button" bindtap="onBackToFeed">返回朋友圈</button>
     </view>
 
-    <view wx:elif="{{postError}}" class="detail-state-card">
+    <view wx:elif="{{postError}}" class="detail-state">
       <text class="detail-state-title">朋友圈暂时没有加载出来</text>
       <text class="detail-state-message">{{postError}}</text>
       <button class="detail-state-button" bindtap="onRetryPost">重新加载</button>
     </view>
 
-    <view wx:elif="{{post}}" class="detail-card">
-      <view class="detail-author">
+    <block wx:elif="{{post}}">
+      <view class="detail-post {{showMoreMenu ? 'detail-post-menu-open' : ''}}">
         <image class="detail-avatar" src="{{post.authorAvatar}}" mode="aspectFill"></image>
-        <view class="detail-author-copy">
-          <view class="detail-name-row">
-            <text class="detail-nickname">{{post.author.nickname}}</text>
-            <text wx:if="{{post.isOwner}}" class="owner-badge">仅自己可见</text>
+
+        <view class="detail-post-main">
+          <text class="detail-nickname">{{post.author.nickname}}</text>
+          <text wx:if="{{post.content}}" class="detail-content">{{post.content}}</text>
+
+          <view wx:if="{{post.images.length === 1}}" class="detail-single-image-wrap">
+            <image
+              class="detail-single-image"
+              style="width: {{post.images[0].singleWidth}}rpx; height: {{post.images[0].singleHeight}}rpx;"
+              src="{{post.images[0].displayUrl}}"
+              mode="aspectFill"
+              data-index="0"
+              bindtap="onPreviewImage"
+            ></image>
           </view>
-          <text class="detail-time">{{post.displayTime}}</text>
-        </view>
-      </view>
 
-      <text wx:if="{{post.content}}" class="detail-content">{{post.content}}</text>
-
-      <view wx:if="{{post.images.length}}" class="detail-images">
-        <image
-          wx:for="{{post.images}}"
-          wx:key="id"
-          class="detail-image"
-          style="height: {{item.previewHeight}}rpx;"
-          src="{{item.displayUrl}}"
-          mode="aspectFit"
-          data-index="{{index}}"
-          bindtap="onPreviewImage"
-        ></image>
-      </view>
-
-      <view class="detail-meta">
-        <text>我的朋友圈 #{{post.id}}</text>
-        <text>AI 点赞 {{post.aiLikeCount}} · 评论 {{post.commentCount}}</text>
-      </view>
-
-      <button
-        wx:if="{{post.isOwner}}"
-        class="detail-delete-button"
-        hover-class="detail-delete-button-hover"
-        loading="{{isDeleting}}"
-        disabled="{{isDeleting || isSubmittingComment}}"
-        bindtap="onDeletePost"
-      >
-        {{isDeleting ? '正在删除' : '删除这条朋友圈'}}
-      </button>
-    </view>
-
-    <view wx:if="{{post && !isNotFound}}" class="likes-card">
-      <view class="likes-header">
-        <view>
-          <text class="likes-kicker">AI LIKES</text>
-          <text class="likes-title">AI 居民点赞</text>
-        </view>
-        <text class="likes-total">{{post.aiLikeCount}} 个赞</text>
-      </view>
-
-      <view wx:if="{{likes.length}}" class="likes-list">
-        <view wx:for="{{likes}}" wx:key="id" class="liker-chip">
-          <image class="liker-avatar" src="{{item.avatarUrl}}" mode="aspectFill"></image>
-          <text class="liker-name">{{item.nickname}}</text>
-          <text wx:if="{{item.isAi}}" class="liker-ai-badge">AI</text>
-        </view>
-      </view>
-      <text wx:else class="likes-empty">还没有 AI 居民点赞，新的互动会出现在这里。</text>
-    </view>
-
-    <view wx:if="{{post && !isNotFound}}" class="comments-card">
-      <view class="comments-header">
-        <view>
-          <text class="comments-kicker">COMMENTS</text>
-          <text class="comments-title">评论与回复</text>
-        </view>
-        <text class="comments-total">{{post.commentCount}} 条</text>
-      </view>
-
-      <view wx:if="{{commentsLoading && !hasLoadedComments}}" class="comments-loading">
-        <view class="comment-skeleton">
-          <view class="comment-skeleton-avatar"></view>
-          <view class="comment-skeleton-copy">
-            <view class="comment-skeleton-line comment-skeleton-short"></view>
-            <view class="comment-skeleton-line"></view>
-          </view>
-        </view>
-        <view class="comment-skeleton">
-          <view class="comment-skeleton-avatar"></view>
-          <view class="comment-skeleton-copy">
-            <view class="comment-skeleton-line comment-skeleton-short"></view>
-            <view class="comment-skeleton-line"></view>
-          </view>
-        </view>
-      </view>
-
-      <view wx:elif="{{commentsError && !hasLoadedComments}}" class="comments-state">
-        <text class="comments-state-title">评论暂时没有加载出来</text>
-        <text class="comments-state-message">{{commentsError}}</text>
-        <button class="comments-retry-button" bindtap="onRetryComments">重新加载评论</button>
-      </view>
-
-      <view wx:elif="{{hasLoadedComments && comments.length === 0}}" class="comments-empty">
-        <text class="comments-empty-title">还没有评论</text>
-        <text class="comments-empty-message">写下第一条评论，或从下方向对方发出回复。</text>
-      </view>
-
-      <block wx:else>
-        <view wx:if="{{commentsError}}" class="comments-inline-error">
-          <text>{{commentsError}}</text>
-          <text class="comments-inline-retry" bindtap="onRetryComments">重试</text>
-        </view>
-
-        <view class="comment-list">
           <view
-            wx:for="{{comments}}"
-            wx:key="id"
-            class="comment-item {{item.isReply ? 'comment-item-reply' : ''}} {{item.isAi ? 'comment-item-ai' : ''}}"
-            data-id="{{item.id}}"
-            hover-class="comment-item-hover"
-            bindtap="onSelectReply"
+            wx:elif="{{post.images.length > 1}}"
+            class="detail-image-grid detail-image-grid-{{post.images.length}}"
           >
-            <image class="comment-avatar" src="{{item.authorAvatar}}" mode="aspectFill"></image>
-            <view class="comment-main">
-              <view class="comment-name-row">
-                <text class="comment-nickname">{{item.author.nickname}}</text>
-                <text wx:if="{{item.isAi}}" class="comment-ai-badge">AI</text>
-                <text wx:if="{{item.replyLabel}}" class="comment-reply-label">{{item.replyLabel}}</text>
-              </view>
-              <text class="comment-content">{{item.content}}</text>
-              <view class="comment-footer">
-                <view class="comment-meta">
-                  <text class="comment-time">{{item.displayTime}}</text>
-                  <text wx:if="{{item.isAi}}" class="comment-generated-badge">AI 生成</text>
+            <image
+              wx:for="{{post.images}}"
+              wx:key="id"
+              class="detail-grid-image"
+              src="{{item.displayUrl}}"
+              mode="aspectFill"
+              data-index="{{index}}"
+              bindtap="onPreviewImage"
+            ></image>
+          </view>
+
+          <view class="detail-meta">
+            <text class="detail-time">{{post.displayTime}}</text>
+            <view class="detail-meta-actions">
+              <view
+                wx:if="{{post.isOwner}}"
+                class="detail-delete"
+                hover-class="detail-icon-hover"
+                aria-role="button"
+                aria-label="删除这条朋友圈"
+                bindtap="onDeletePost"
+              >
+                <view class="trash-glyph">
+                  <view class="trash-glyph-lid"></view>
                 </view>
-                <text
-                  class="comment-reply-action"
-                  data-id="{{item.id}}"
-                  catchtap="onSelectReply"
-                >回复</text>
+                <text wx:if="{{isDeleting}}" class="detail-deleting-text">删除中</text>
+              </view>
+              <view
+                class="detail-more"
+                hover-class="detail-icon-hover"
+                aria-role="button"
+                aria-label="更多操作"
+                catchtap="onToggleMoreMenu"
+              >··</view>
+              <view
+                wx:if="{{showMoreMenu}}"
+                class="detail-more-menu"
+                catchtap="noop"
+              >
+                <text class="detail-more-item" bindtap="onRefreshFromMenu">刷新</text>
+                <view class="detail-more-divider"></view>
+                <text class="detail-more-item" bindtap="onBackFromMenu">返回朋友圈</text>
               </view>
             </view>
           </view>
         </view>
-        <view id="comments-end"></view>
-      </block>
-    </view>
+      </view>
+
+      <view class="interaction-panel">
+        <view wx:if="{{likes.length}}" class="likes-row">
+          <text class="likes-heart">♡</text>
+          <view class="likes-people">
+            <view wx:for="{{likes}}" wx:key="id" class="like-person">
+              <image class="like-avatar" src="{{item.avatarUrl}}" mode="aspectFill"></image>
+              <text class="like-name">{{item.nickname}}</text>
+            </view>
+          </view>
+        </view>
+
+        <view wx:if="{{likes.length}}" class="panel-divider"></view>
+
+        <view wx:if="{{commentsLoading && !hasLoadedComments}}" class="comment-loading">
+          <view wx:for="{{[1, 2]}}" wx:key="*this" class="comment-skeleton">
+            <view class="comment-skeleton-avatar"></view>
+            <view class="comment-skeleton-main">
+              <view class="comment-skeleton-line comment-skeleton-short"></view>
+              <view class="comment-skeleton-line"></view>
+            </view>
+          </view>
+        </view>
+
+        <view wx:elif="{{commentsError && !hasLoadedComments}}" class="comments-state">
+          <text class="comments-state-title">评论暂时没有加载出来</text>
+          <text class="comments-state-message">{{commentsError}}</text>
+          <text class="comments-retry" bindtap="onRetryComments">重新加载</text>
+        </view>
+
+        <view wx:elif="{{hasLoadedComments && comments.length === 0}}" class="comments-empty">
+          <text class="comments-empty-title">还没有评论</text>
+          <text class="comments-empty-message">先记录这一刻吧，伙伴的回应会稍后出现。</text>
+        </view>
+
+        <block wx:else>
+          <view wx:if="{{commentsError}}" class="comments-inline-error">
+            <text>{{commentsError}}</text>
+            <text class="comments-inline-retry" bindtap="onRetryComments">重试</text>
+          </view>
+
+          <view class="comment-list">
+            <view
+              wx:for="{{comments}}"
+              wx:key="id"
+              class="comment-item"
+              hover-class="comment-item-hover"
+              data-id="{{item.id}}"
+              bindtap="onSelectReply"
+            >
+              <image class="comment-avatar" src="{{item.authorAvatar}}" mode="aspectFill"></image>
+              <view class="comment-main">
+                <view class="comment-head">
+                  <view class="comment-names">
+                    <text class="comment-nickname">{{item.author.nickname}}</text>
+                    <text wx:if="{{item.replyToUser}}" class="comment-reply-word">回复</text>
+                    <text wx:if="{{item.replyToUser}}" class="comment-nickname">{{item.replyToUser.nickname}}</text>
+                  </view>
+                  <text class="comment-time">{{item.displayTime}}</text>
+                </view>
+                <text class="comment-content">{{item.content}}</text>
+              </view>
+            </view>
+          </view>
+        </block>
+      </view>
+
+      <text class="role-note">部分互动由虚拟角色生成</text>
+    </block>
+
+    <view
+      wx:if="{{showMoreMenu}}"
+      class="detail-more-mask"
+      catchtap="onCloseMoreMenu"
+    ></view>
 
     <view wx:if="{{post && !isNotFound}}" class="comment-composer">
-      <view wx:if="{{replyTarget}}" class="composer-reply">
-        <text class="composer-reply-text">正在回复 @{{replyTarget.nickname}}{{replyTarget.isAi ? '（AI 居民）' : ''}}</text>
-        <text class="composer-reply-cancel" bindtap="onCancelReply">取消回复</text>
+      <view wx:if="{{showEmojiPicker}}" class="emoji-tray">
+        <view
+          wx:for="{{emojis}}"
+          wx:key="*this"
+          class="emoji-item"
+          data-emoji="{{item}}"
+          bindtap="onSelectEmoji"
+        >{{item}}</view>
       </view>
+
+      <view wx:if="{{replyTarget}}" class="composer-reply">
+        <text class="composer-reply-text">回复 {{replyTarget.nickname}}</text>
+        <text class="composer-reply-cancel" bindtap="onCancelReply">取消</text>
+      </view>
+
       <view class="composer-row">
-        <textarea
-          class="comment-textarea"
-          value="{{commentDraft}}"
-          placeholder="{{commentPlaceholder}}"
-          placeholder-class="comment-textarea-placeholder"
-          maxlength="{{maxCommentLength}}"
-          auto-height
-          focus="{{commentInputFocus}}"
-          disabled="{{isSubmittingComment}}"
-          cursor-spacing="24"
-          confirm-type="send"
-          show-confirm-bar="{{false}}"
-          bindinput="onCommentInput"
-          bindblur="onCommentBlur"
-          bindconfirm="onSubmitComment"
-        ></textarea>
+        <view class="composer-input-wrap">
+          <textarea
+            class="comment-textarea"
+            value="{{commentDraft}}"
+            placeholder="{{commentPlaceholder}}"
+            placeholder-class="comment-textarea-placeholder"
+            maxlength="{{maxCommentLength}}"
+            auto-height
+            fixed="{{true}}"
+            focus="{{commentInputFocus}}"
+            disabled="{{isSubmittingComment}}"
+            cursor-spacing="120"
+            confirm-type="send"
+            show-confirm-bar="{{false}}"
+            bindinput="onCommentInput"
+            bindfocus="onCommentFocus"
+            bindblur="onCommentBlur"
+            bindconfirm="onSubmitComment"
+          ></textarea>
+        </view>
+
+        <view
+          class="composer-emoji-button"
+          hover-class="composer-icon-hover"
+          aria-role="button"
+          aria-label="选择表情"
+          bindtap="onToggleEmojiPicker"
+        >
+          <view class="smile-glyph">
+            <view class="smile-eye smile-eye-left"></view>
+            <view class="smile-eye smile-eye-right"></view>
+            <view class="smile-mouth"></view>
+          </view>
+        </view>
+
         <button
           class="comment-send-button"
           hover-class="comment-send-button-hover"
-          loading="{{isSubmittingComment}}"
           disabled="{{isSubmittingComment || !canSubmitComment}}"
           bindtap="onSubmitComment"
         >{{isSubmittingComment ? '发送中' : '发送'}}</button>

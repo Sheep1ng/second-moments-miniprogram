@@ -1,3 +1,5 @@
 {
-  "navigationBarTitleText": "发布朋友圈"
+  "navigationBarTitleText": "发表朋友圈",
+  "navigationBarBackgroundColor": "#F7F7F7",
+  "backgroundColor": "#F7F7F7"
 }

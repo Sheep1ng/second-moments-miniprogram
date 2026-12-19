@@ -34,6 +34,7 @@ from ..schemas import (
     PostImageResponse,
     PostLikeAuthorResponse,
     PostResponse,
+    TimelinePostResponse,
 )
 from ..security import get_current_session
 from .interactions import (
@@ -121,6 +122,31 @@ def serialize_comment(comment: Comment) -> CommentResponse:
         is_read=comment.is_read,
         created_at=comment.created_at,
     )
+
+
+def get_comments_by_post_ids(
+    db: OrmSession,
+    post_ids: list[int],
+) -> dict[int, list[CommentResponse]]:
+    if not post_ids:
+        return {}
+    comments = db.scalars(
+        select(Comment)
+        .options(
+            joinedload(Comment.author),
+            joinedload(Comment.reply_to_user),
+        )
+        .where(Comment.post_id.in_(post_ids))
+        .order_by(Comment.created_at.asc(), Comment.id.asc())
+    ).all()
+    grouped: dict[int, list[CommentResponse]] = {
+        post_id: [] for post_id in post_ids
+    }
+    for comment in comments:
+        grouped.setdefault(comment.post_id, []).append(
+            serialize_comment(comment)
+        )
+    return grouped
 
 
 def build_post_statement():
@@ -248,11 +274,12 @@ def delete_unreferenced_images(db: OrmSession, image_urls: list[str]) -> None:
 
 @router.get(
     "/timeline",
-    response_model=list[PostResponse],
+    response_model=list[TimelinePostResponse],
     summary="获取我的朋友圈",
     description=(
         "只返回当前登录用户自己发布的图文帖子，按发布时间从新到旧排列。"
-        "其他账号的内容不会出现在结果中。"
+        "每条帖子同时批量返回全部评论与回复，按时间从旧到新排列，"
+        "便于首页直接展示完整互动内容；其他账号的内容不会出现在结果中。"
     ),
     responses={
         401: {"model": ErrorResponse, "description": "Token 无效或已注销"},
@@ -261,7 +288,7 @@ def delete_unreferenced_images(db: OrmSession, image_urls: list[str]) -> None:
 def get_timeline(
     auth_session: Annotated[AuthSession, Depends(get_current_session)],
     db: Annotated[OrmSession, Depends(get_db)],
-) -> list[PostResponse]:
+) -> list[TimelinePostResponse]:
     rows = db.execute(
         build_post_statement()
         .where(Post.author_id == auth_session.user_id)
@@ -272,8 +299,13 @@ def get_timeline(
         auth_session.user_id,
         [post.id for post, *_counts in rows],
     )
-    return [
-        serialize_post(
+    comments_by_post = get_comments_by_post_ids(
+        db,
+        [post.id for post, *_counts in rows],
+    )
+    timeline: list[TimelinePostResponse] = []
+    for post, comment_count, like_count, ai_comment_count, ai_like_count in rows:
+        base = serialize_post(
             post,
             comment_count=int(comment_count),
             like_count=int(like_count),
@@ -281,8 +313,13 @@ def get_timeline(
             ai_like_count=int(ai_like_count),
             unread_count=unread_counts.get(post.id, 0),
         )
-        for post, comment_count, like_count, ai_comment_count, ai_like_count in rows
-    ]
+        timeline.append(
+            TimelinePostResponse(
+                **base.model_dump(),
+                comments=comments_by_post.get(post.id, []),
+            )
+        )
+    return timeline
 
 
 @router.post(

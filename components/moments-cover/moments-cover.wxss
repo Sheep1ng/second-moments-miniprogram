@@ -1,0 +1,313 @@
+.moments-cover {
+  position: relative;
+  width: 100%;
+  height: 600rpx;
+  overflow: hidden;
+  background: #dfeaf2;
+}
+
+.moments-cover-compact {
+  height: 420rpx;
+}
+
+.cover-art {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  background: linear-gradient(180deg, #aebfd2 0%, #d8c9c4 42%, #f2dfcf 100%);
+}
+
+.cover-sun {
+  position: absolute;
+  top: 15%;
+  left: 15%;
+  width: 108rpx;
+  height: 108rpx;
+  border-radius: 50%;
+  background: rgba(255, 240, 207, 0.7);
+  box-shadow: 0 0 70rpx rgba(255, 229, 186, 0.62);
+}
+
+.cover-cloud {
+  position: absolute;
+  height: 30rpx;
+  border-radius: 999rpx;
+  background: rgba(255, 255, 255, 0.28);
+}
+
+.cover-cloud-one {
+  top: 16%;
+  right: 19%;
+  width: 154rpx;
+}
+
+.cover-cloud-two {
+  top: 25%;
+  left: 33%;
+  width: 104rpx;
+  opacity: 0.7;
+}
+
+.cover-hill {
+  position: absolute;
+  border-radius: 50% 50% 0 0;
+}
+
+.cover-hill-far {
+  right: -16%;
+  bottom: 24%;
+  left: -16%;
+  height: 39%;
+  background: #9eb1c2;
+  opacity: 0.52;
+  transform: rotate(-3deg);
+}
+
+.cover-hill-near {
+  right: -25%;
+  bottom: 9%;
+  left: -12%;
+  height: 42%;
+  background: #7f99ad;
+  opacity: 0.52;
+  transform: rotate(5deg);
+}
+
+.cover-tree {
+  position: absolute;
+  z-index: 2;
+  width: 112rpx;
+  height: 250rpx;
+  transform-origin: bottom center;
+}
+
+.cover-tree-left {
+  bottom: 25%;
+  left: 7%;
+  transform: rotate(-3deg) scale(0.86);
+}
+
+.cover-tree-right {
+  right: 5%;
+  bottom: 22%;
+  transform: rotate(5deg) scale(0.74);
+}
+
+.tree-trunk {
+  position: absolute;
+  bottom: 0;
+  left: 48rpx;
+  width: 18rpx;
+  height: 122rpx;
+  border-radius: 8rpx;
+  background: #506171;
+}
+
+.tree-crown {
+  position: absolute;
+  left: 50%;
+  border-radius: 52% 48% 46% 54%;
+  background: #536f79;
+  transform: translateX(-50%);
+}
+
+.tree-crown-one {
+  top: 34rpx;
+  width: 104rpx;
+  height: 128rpx;
+  transform: translateX(-50%) rotate(-5deg);
+}
+
+.tree-crown-two {
+  top: 0;
+  width: 74rpx;
+  height: 104rpx;
+  background: #66858b;
+  transform: translateX(-50%) rotate(5deg);
+}
+
+.cover-house {
+  position: absolute;
+  bottom: 20%;
+  left: 50%;
+  z-index: 4;
+  width: 304rpx;
+  height: 252rpx;
+  transform: translateX(-50%);
+}
+
+.house-chimney {
+  position: absolute;
+  top: 10rpx;
+  right: 63rpx;
+  width: 42rpx;
+  height: 76rpx;
+  border-radius: 8rpx 8rpx 2rpx 2rpx;
+  background: #865f59;
+}
+
+.chimney-smoke {
+  position: absolute;
+  border: 6rpx solid rgba(255, 249, 242, 0.56);
+  border-radius: 50%;
+}
+
+.chimney-smoke-one {
+  top: -42rpx;
+  left: 4rpx;
+  width: 28rpx;
+  height: 28rpx;
+}
+
+.chimney-smoke-two {
+  top: -78rpx;
+  left: 24rpx;
+  width: 36rpx;
+  height: 36rpx;
+  opacity: 0.62;
+}
+
+.house-roof {
+  position: absolute;
+  top: 38rpx;
+  left: 50%;
+  z-index: 2;
+  width: 0;
+  height: 0;
+  border-right: 146rpx solid transparent;
+  border-bottom: 108rpx solid #f7eee4;
+  border-left: 146rpx solid transparent;
+  filter: drop-shadow(0 12rpx 10rpx rgba(50, 63, 77, 0.14));
+  transform: translateX(-50%);
+}
+
+.house-body {
+  position: absolute;
+  right: 24rpx;
+  bottom: 0;
+  left: 24rpx;
+  height: 146rpx;
+  border-radius: 8rpx 8rpx 14rpx 14rpx;
+  background: #795b55;
+  box-shadow: 0 18rpx 30rpx rgba(44, 53, 62, 0.22);
+}
+
+.house-window {
+  position: absolute;
+  top: 34rpx;
+  width: 62rpx;
+  height: 58rpx;
+  padding: 6rpx;
+  border: 5rpx solid #e6d5c5;
+  border-radius: 6rpx;
+  box-sizing: border-box;
+  background: #ffd68b;
+  box-shadow: 0 0 30rpx rgba(255, 205, 117, 0.58);
+}
+
+.house-window-left {
+  left: 48rpx;
+}
+
+.house-window-right {
+  right: 48rpx;
+}
+
+.window-pane {
+  width: 100%;
+  height: 100%;
+  border-right: 4rpx solid rgba(121, 91, 85, 0.45);
+  border-left: 4rpx solid rgba(121, 91, 85, 0.45);
+}
+
+.house-door {
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  width: 54rpx;
+  height: 86rpx;
+  border-radius: 8rpx 8rpx 0 0;
+  background: #4f4850;
+  transform: translateX(-50%);
+}
+
+.cover-fence {
+  position: absolute;
+  right: 9%;
+  bottom: 16%;
+  left: 9%;
+  z-index: 3;
+  height: 84rpx;
+  opacity: 0.82;
+}
+
+.fence-post {
+  position: absolute;
+  bottom: 0;
+  width: 16rpx;
+  height: 72rpx;
+  border-radius: 8rpx 8rpx 0 0;
+  background: #715a54;
+}
+
+.fence-post-one {
+  left: 3%;
+}
+
+.fence-post-two {
+  left: 25%;
+}
+
+.fence-post-three {
+  right: 25%;
+}
+
+.fence-post-four {
+  right: 3%;
+}
+
+.fence-rail {
+  position: absolute;
+  right: 0;
+  bottom: 24rpx;
+  left: 0;
+  height: 13rpx;
+  border-radius: 8rpx;
+  background: #715a54;
+  box-shadow: 0 26rpx 0 #715a54;
+}
+
+.cover-ground {
+  position: absolute;
+  right: -5%;
+  bottom: -10%;
+  left: -5%;
+  z-index: 5;
+  height: 40%;
+  border-radius: 50% 50% 0 0;
+  background: #e7e4de;
+}
+
+.cover-path {
+  position: absolute;
+  bottom: -12%;
+  left: 50%;
+  z-index: 6;
+  width: 236rpx;
+  height: 48%;
+  border-radius: 50%;
+  background: rgba(255, 248, 237, 0.72);
+  transform: translateX(-50%) rotate(4deg);
+}
+
+.cover-foreground {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 7;
+  height: 18%;
+  background: linear-gradient(180deg, rgba(72, 74, 78, 0), rgba(50, 55, 62, 0.34));
+}

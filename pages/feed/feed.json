@@ -1,6 +1,10 @@
 {
-  "navigationBarTitleText": "第二朋友圈",
+  "navigationStyle": "custom",
+  "navigationBarTitleText": "朋友圈",
   "enablePullDownRefresh": true,
-  "backgroundColor": "#F4F7FB",
-  "backgroundTextStyle": "dark"
+  "backgroundColor": "#FFFFFF",
+  "backgroundTextStyle": "dark",
+  "usingComponents": {
+    "moments-cover": "/components/moments-cover/moments-cover"
+  }
 }

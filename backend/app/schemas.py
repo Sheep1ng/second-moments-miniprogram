@@ -129,6 +129,21 @@ class PostImageResponse(BaseModel):
     sort_order: int = Field(alias="sortOrder")
 
 
+class CommentResponse(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    id: int
+    post_id: int = Field(alias="postId")
+    author: CommentAuthorResponse
+    parent_comment_id: int | None = Field(alias="parentCommentId")
+    reply_to_user_id: int | None = Field(alias="replyToUserId")
+    reply_to_user: CommentAuthorResponse | None = Field(alias="replyToUser")
+    content: str
+    source: Literal["human", "ai"]
+    is_read: bool = Field(alias="isRead")
+    created_at: int = Field(alias="createdAt")
+
+
 class PostResponse(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
@@ -151,6 +166,16 @@ class PostResponse(BaseModel):
         ge=0,
     )
     unread_count: int = Field(alias="unreadCount")
+
+
+class TimelinePostResponse(PostResponse):
+    comments: list[CommentResponse] = Field(
+        default_factory=list,
+        description=(
+            "该朋友圈下的全部评论与回复，按创建时间从旧到新排列；"
+            "首页直接使用该字段展示完整互动内容。"
+        ),
+    )
 
 
 class PostDetailResponse(PostResponse):
@@ -176,21 +201,6 @@ class PostCreateRequest(BaseModel):
         default_factory=list,
         description="按展示顺序提交的上传图片，最多 3 张。",
     )
-
-
-class CommentResponse(BaseModel):
-    model_config = ConfigDict(populate_by_name=True)
-
-    id: int
-    post_id: int = Field(alias="postId")
-    author: CommentAuthorResponse
-    parent_comment_id: int | None = Field(alias="parentCommentId")
-    reply_to_user_id: int | None = Field(alias="replyToUserId")
-    reply_to_user: CommentAuthorResponse | None = Field(alias="replyToUser")
-    content: str
-    source: Literal["human", "ai"]
-    is_read: bool = Field(alias="isRead")
-    created_at: int = Field(alias="createdAt")
 
 
 class CommentCreateRequest(BaseModel):

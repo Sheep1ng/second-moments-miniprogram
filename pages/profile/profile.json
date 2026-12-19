@@ -1,3 +1,8 @@
 {
-  "navigationBarTitleText": "我的"
+  "navigationBarTitleText": "我的",
+  "navigationBarBackgroundColor": "#F7F7F7",
+  "backgroundColor": "#FFFFFF",
+  "usingComponents": {
+    "moments-cover": "/components/moments-cover/moments-cover"
+  }
 }

@@ -237,6 +237,28 @@ class AiInteractionApiTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(timeline_item["commentCount"], 3)
         self.assertEqual(timeline_item["aiCommentCount"], 2)
         self.assertEqual(timeline_item["unreadCount"], 3)
+        self.assertEqual(len(timeline_item["comments"]), 3)
+        self.assertEqual(
+            [comment["content"] for comment in timeline_item["comments"]],
+            [
+                "这份安静听起来很珍贵。",
+                "谢谢你，我确实放松了一点。",
+                follow_up["content"],
+            ],
+        )
+        self.assertIsNone(timeline_item["comments"][0]["parentCommentId"])
+        self.assertEqual(
+            timeline_item["comments"][1]["parentCommentId"],
+            root_comment_id,
+        )
+        self.assertEqual(
+            timeline_item["comments"][2]["parentCommentId"],
+            human_reply["id"],
+        )
+        self.assertEqual(
+            timeline_item["comments"][2]["replyToUser"]["id"],
+            self.owner_id,
+        )
 
         detail = self.client.get(
             f"/api/me/posts/{post_id}",
@@ -376,6 +398,117 @@ class AiInteractionApiTests(unittest.IsolatedAsyncioTestCase):
                 headers=self.other_headers,
             ).status_code,
             404,
+        )
+
+    async def test_timeline_returns_all_comments_and_replies_in_batch(self) -> None:
+        with self.Session() as db:
+            first_post = Post(author_id=self.owner_id, content="第一条朋友圈")
+            second_post = Post(author_id=self.owner_id, content="第二条朋友圈")
+            db.add_all([first_post, second_post])
+            db.flush()
+
+            first_root = Comment(
+                post_id=first_post.id,
+                author_id=self.azhi_id,
+                content="第一条顶层评论",
+                source="ai",
+                is_read=False,
+            )
+            shared_root = Comment(
+                post_id=first_post.id,
+                author_id=self.xiaoman_id,
+                content="第二条顶层评论",
+                source="ai",
+                is_read=False,
+            )
+            db.add_all([first_root, shared_root])
+            db.flush()
+
+            user_reply = Comment(
+                post_id=first_post.id,
+                author_id=self.owner_id,
+                parent_comment_id=first_root.id,
+                reply_to_user_id=self.azhi_id,
+                content="回复第一条顶层评论",
+                source="human",
+                is_read=True,
+            )
+            db.add(user_reply)
+            db.flush()
+            db.add_all(
+                [
+                    Comment(
+                        post_id=first_post.id,
+                        author_id=self.azhi_id,
+                        parent_comment_id=user_reply.id,
+                        reply_to_user_id=self.owner_id,
+                        content="继续回复用户",
+                        source="ai",
+                        is_read=False,
+                    ),
+                    Comment(
+                        post_id=first_post.id,
+                        author_id=self.owner_id,
+                        parent_comment_id=shared_root.id,
+                        reply_to_user_id=self.xiaoman_id,
+                        content="回复第二条顶层评论",
+                        source="human",
+                        is_read=True,
+                    ),
+                    Comment(
+                        post_id=first_post.id,
+                        author_id=self.xiaoman_id,
+                        content="第三条顶层评论",
+                        source="ai",
+                        is_read=False,
+                    ),
+                    Comment(
+                        post_id=second_post.id,
+                        author_id=self.azhi_id,
+                        content="另一条朋友圈的评论",
+                        source="ai",
+                        is_read=False,
+                    ),
+                ]
+            )
+            db.commit()
+            first_post_id = first_post.id
+            second_post_id = second_post.id
+
+        timeline = self.client.get(
+            "/api/me/timeline",
+            headers=self.owner_headers,
+        )
+        self.assertEqual(timeline.status_code, 200)
+        items_by_id = {item["id"]: item for item in timeline.json()}
+
+        first_item = items_by_id[first_post_id]
+        self.assertEqual(first_item["commentCount"], 6)
+        self.assertEqual(len(first_item["comments"]), 6)
+        self.assertEqual(
+            [comment["content"] for comment in first_item["comments"]],
+            [
+                "第一条顶层评论",
+                "第二条顶层评论",
+                "回复第一条顶层评论",
+                "继续回复用户",
+                "回复第二条顶层评论",
+                "第三条顶层评论",
+            ],
+        )
+        nested_reply = next(
+            comment
+            for comment in first_item["comments"]
+            if comment["content"] == "继续回复用户"
+        )
+        self.assertEqual(nested_reply["parentCommentId"], user_reply.id)
+        self.assertEqual(nested_reply["replyToUser"]["id"], self.owner_id)
+
+        second_item = items_by_id[second_post_id]
+        self.assertEqual(len(second_item["comments"]), 1)
+        self.assertEqual(
+            second_item["comments"][0]["content"],
+            "另一条朋友圈的评论",
         )
 
 

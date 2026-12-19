@@ -1,69 +1,64 @@
-<view class="page-shell publish-shell">
-  <view wx:if="{{authStatus === 'checking'}}" class="guard-card">
-    <view class="guard-spinner"></view>
-    <text class="guard-title">正在确认登录状态</text>
-    <text class="guard-message">请稍候，验证通过后才能发布内容。</text>
+<view class="publish-page">
+  <view wx:if="{{authStatus === 'checking'}}" class="publish-guard">
+    <view class="guard-card">
+      <view class="guard-spinner"></view>
+      <text class="guard-title">正在准备发表</text>
+      <text class="guard-message">请稍候，验证通过后即可记录此刻。</text>
+    </view>
   </view>
 
-  <view wx:elif="{{authStatus === 'error'}}" class="guard-card">
-    <text class="guard-kicker">Connection interrupted</text>
-    <text class="guard-title">暂时无法进入发布页</text>
-    <text class="guard-message">{{authError}}</text>
-    <button class="guard-button" bindtap="onRetryAuth">重新验证</button>
+  <view wx:elif="{{authStatus === 'error'}}" class="publish-guard">
+    <view class="guard-card">
+      <text class="guard-title">暂时无法进入发表页</text>
+      <text class="guard-message">{{authError}}</text>
+      <button class="guard-button" bindtap="onRetryAuth">重新验证</button>
+    </view>
   </view>
 
   <block wx:else>
-    <view class="page-topbar">
-      <view>
-        <text class="page-kicker">MY MOMENTS · WRITE</text>
-        <text class="page-title">{{pageTitle}}</text>
-      </view>
-      <view class="user-chip">
-        <image class="user-avatar" src="{{defaultAvatar}}" mode="aspectFill"></image>
-        <text>{{currentUser.nickname}}</text>
+    <view class="publish-author">
+      <image class="publish-avatar" src="{{defaultAvatar}}" mode="aspectFill"></image>
+      <view class="publish-author-copy">
+        <text class="publish-nickname">{{currentUser.nickname}}</text>
+        <text class="publish-audience">发表到我的朋友圈</text>
       </view>
     </view>
 
-    <view class="publish-intro">
-      <text class="publish-intro-title">记录此刻</text>
-      <text class="publish-intro-note">内容只保存在你的私人朋友圈，同一账号可在不同设备查看。</text>
-    </view>
-
-    <view class="composer-card">
+    <view class="publish-editor">
       <textarea
-        class="composer-textarea"
+        class="publish-textarea"
         value="{{content}}"
         maxlength="{{maxPostContentLength}}"
-        placeholder="此刻想分享什么？"
-        placeholder-class="composer-placeholder"
+        placeholder="这一刻的想法…"
+        placeholder-class="publish-placeholder"
         auto-height="{{false}}"
         fixed="{{true}}"
         disabled="{{isSubmitting}}"
         bindinput="onContentInput"
       ></textarea>
 
-      <view class="composer-meta">
-        <text class="composer-helper">正文和图片至少填写一项 · 支持换行</text>
-        <text class="composer-counter {{contentLength >= maxPostContentLength ? 'composer-counter-limit' : ''}}">
+      <view class="publish-meta">
+        <text class="publish-helper">正文和图片至少填写一项</text>
+        <text class="publish-counter {{contentLength >= maxPostContentLength ? 'publish-counter-limit' : ''}}">
           {{contentLength}}/{{maxPostContentLength}}
         </text>
       </view>
 
-      <view class="composer-images">
+      <view class="publish-images">
         <view
           wx:for="{{images}}"
           wx:key="id"
-          class="composer-image-tile"
+          class="publish-image-tile"
         >
           <image
-            class="composer-image"
+            class="publish-image"
             src="{{item.tempFilePath}}"
             mode="aspectFill"
             data-index="{{index}}"
             bindtap="onPreviewImage"
           ></image>
           <button
-            class="composer-image-remove"
+            class="publish-image-remove"
             data-index="{{index}}"
             catchtap="onDeleteImage"
             aria-label="删除图片"
@@ -72,20 +67,19 @@
 
         <button
           wx:if="{{canChooseMore}}"
-          class="composer-add-image"
+          class="publish-add-image"
           disabled="{{isSubmitting}}"
-          hover-class="composer-add-image-hover"
+          hover-class="publish-add-image-hover"
           bindtap="onChooseImages"
         >
-          <text class="composer-add-plus">＋</text>
-          <text class="composer-add-label">添加图片</text>
-          <text class="composer-add-count">{{imageCount}}/{{maxPostImages}}</text>
+          <text class="publish-add-plus">＋</text>
+          <text class="publish-add-label">图片</text>
+          <text class="publish-add-count">{{imageCount}}/{{maxPostImages}}</text>
         </button>
       </view>
     </view>
 
     <view wx:if="{{errorMessage}}" class="publish-error">
-      <view class="publish-error-dot"></view>
       <text>{{errorMessage}}</text>
     </view>
 
@@ -95,13 +89,8 @@
       disabled="{{isSubmitting || !canSubmit}}"
       hover-class="publish-submit-hover"
       bindtap="onSubmit"
-    >
-      {{submitProgress || '发布到我的朋友圈'}}
-    </button>
+    >{{submitProgress || '发表'}}</button>
 
-    <view class="publish-hint">
-      <view class="publish-hint-line"></view>
-      <text>最多选择 {{maxPostImages}} 张图片，单张不超过 {{maxImageSizeMb}} MB；发布时会先上传图片，再发布到我的朋友圈。</text>
-    </view>
+    <text class="publish-hint">最多选择 {{maxPostImages}} 张图片，单张不超过 {{maxImageSizeMb}} MB。内容只保存在你的朋友圈，同一账号可在不同设备查看。</text>
   </block>
 </view>

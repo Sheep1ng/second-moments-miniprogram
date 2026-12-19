@@ -1,132 +1,287 @@
-<view class="page-shell feed-shell">
-  <view wx:if="{{authStatus === 'checking'}}" class="guard-card">
-    <view class="guard-spinner"></view>
-    <text class="guard-title">正在确认登录状态</text>
-    <text class="guard-message">请稍候，正在读取我的朋友圈。</text>
+<view class="feed-page">
+  <view wx:if="{{authStatus === 'checking'}}" class="feed-guard">
+    <view class="guard-card">
+      <view class="guard-spinner"></view>
+      <text class="guard-title">正在打开朋友圈</text>
+      <text class="guard-message">请稍候，正在读取只属于你的记录。</text>
+    </view>
   </view>
 
-  <view wx:elif="{{authStatus === 'error'}}" class="guard-card">
-    <text class="guard-kicker">Connection interrupted</text>
-    <text class="guard-title">暂时无法进入朋友圈</text>
-    <text class="guard-message">{{authError}}</text>
-    <button class="guard-button" bindtap="onRetryAuth">重新验证</button>
+  <view wx:elif="{{authStatus === 'error'}}" class="feed-guard">
+    <view class="guard-card">
+      <text class="guard-title">暂时无法进入朋友圈</text>
+      <text class="guard-message">{{authError}}</text>
+      <button class="guard-button" bindtap="onRetryAuth">重新验证</button>
+    </view>
   </view>
 
   <block wx:else>
-    <view class="page-topbar">
-      <view>
-        <text class="page-kicker">MY MOMENTS · FEED</text>
-        <text class="page-title">{{pageTitle}}</text>
-      </view>
-      <view class="user-chip" hover-class="user-chip-hover" bindtap="onOpenProfile">
-        <image class="user-avatar" src="{{currentUserAvatar}}" mode="aspectFill"></image>
-        <text>{{currentUser.nickname}}</text>
-      </view>
-    </view>
-
-    <view class="feed-heading">
-      <view>
-        <text class="feed-heading-title">我的朋友圈</text>
-        <text class="feed-heading-note">只属于你的私人记录</text>
-      </view>
-      <view wx:if="{{hasLoadedPosts}}" class="feed-heading-meta">
-        <text wx:if="{{totalUnreadCount > 0}}" class="feed-unread-summary">
-          {{totalUnreadCount}} 条新互动
-        </text>
-        <text class="feed-count">{{posts.length}} 条</text>
-      </view>
-    </view>
-
-    <view wx:if="{{postsLoading && !hasLoadedPosts}}" class="feed-list">
-      <view class="skeleton-card skeleton-card-tall">
-        <view class="skeleton-author">
-          <view class="skeleton-avatar"></view>
-          <view class="skeleton-lines">
-            <view class="skeleton-line skeleton-line-short"></view>
-            <view class="skeleton-line skeleton-line-tiny"></view>
-          </view>
+    <view
+      class="feed-fixed-header {{isHeaderFixed ? 'feed-fixed-header-visible' : ''}}"
+      style="height: {{headerHeight}}px;"
+    >
+      <text class="fixed-brand" style="top: {{menuTop}}px; height: {{menuHeight}}px; line-height: {{menuHeight}}px;">第二朋友圈</text>
+      <text class="fixed-title" style="top: {{menuTop}}px; height: {{menuHeight}}px; line-height: {{menuHeight}}px;">朋友圈</text>
+      <view
+        class="cover-camera fixed-camera"
+        style="top: {{menuTop}}px; right: {{cameraRight}}px; width: {{menuHeight}}px; height: {{menuHeight}}px;"
+        aria-role="button"
+        aria-label="发表朋友圈"
+        bindtap="onOpenPublish"
+      >
+        <view class="camera-glyph">
+          <view class="camera-glyph-lens"></view>
         </view>
-        <view class="skeleton-line"></view>
-        <view class="skeleton-line"></view>
-        <view class="skeleton-line skeleton-line-medium"></view>
-      </view>
-      <view class="skeleton-card">
-        <view class="skeleton-line"></view>
-        <view class="skeleton-line skeleton-line-medium"></view>
       </view>
     </view>
 
-    <view wx:elif="{{feedError && !hasLoadedPosts}}" class="feed-state-card">
-      <text class="feed-state-kicker">Feed unavailable</text>
-      <text class="feed-state-title">朋友圈暂时没有加载出来</text>
-      <text class="feed-state-message">{{feedError}}</text>
-      <button class="guard-button" bindtap="onRetryPosts">重新加载</button>
-    </view>
-
-    <view wx:elif="{{hasLoadedPosts && posts.length === 0}}" class="feed-state-card">
-      <view class="empty-orbit">
-        <view class="empty-orbit-dot"></view>
-      </view>
-      <text class="feed-state-title">这里还没有内容</text>
-      <text class="feed-state-message">记录此刻，写下只属于你的第一条朋友圈。</text>
-      <button class="empty-publish-button" bindtap="onOpenPublish">发布第一条</button>
-    </view>
-
-    <block wx:else>
-      <view wx:if="{{feedError}}" class="feed-inline-error">
-        <text>{{feedError}}</text>
-        <text class="feed-inline-retry" bindtap="onRetryPosts">重试</text>
-      </view>
-
-      <view class="feed-list">
+    <view class="cover-wrap" style="height: {{coverHeight}}px;">
+      <moments-cover height-style="height: {{coverHeight}}px;"></moments-cover>
+      <view
+        class="cover-topbar"
+        style="top: {{menuTop}}px; left: 32rpx; right: {{cameraRight}}px; height: {{menuHeight}}px;"
+      >
+        <text class="cover-brand">第二朋友圈</text>
         <view
-          wx:for="{{posts}}"
-          wx:key="id"
-          class="post-card"
-          data-id="{{item.id}}"
-          hover-class="post-card-hover"
-          bindtap="onOpenPost"
+          class="cover-camera"
+          style="width: {{menuHeight}}px; height: {{menuHeight}}px;"
+          aria-role="button"
+          aria-label="发表朋友圈"
+          bindtap="onOpenPublish"
         >
-          <view class="post-author">
-            <image class="post-avatar" src="{{item.authorAvatar}}" mode="aspectFill"></image>
-            <view class="post-author-copy">
-              <text class="post-nickname">{{item.author.nickname}}</text>
-              <text class="post-time">{{item.displayTime}}</text>
-            </view>
-          </view>
-          <image
-            wx:if="{{item.previewImageUrl}}"
-            class="post-preview-image"
-            style="height: {{item.previewImageHeight}}rpx;"
-            src="{{item.previewImageUrl}}"
-            mode="aspectFill"
-          ></image>
-          <text wx:if="{{item.content}}" class="post-content">{{item.content}}</text>
-          <view class="post-footer">
-            <view class="post-stats">
-              <text class="post-stat post-stat-ai">AI 点赞 {{item.aiLikeCount}}</text>
-              <text class="post-stat-divider">·</text>
-              <text class="post-stat post-stat-ai">AI 评论 {{item.aiCommentCount}}</text>
-            </view>
-            <view class="post-card-action">
-              <text wx:if="{{item.unreadCount > 0}}" class="post-unread-badge">
-                {{item.unreadCount}} 条未读
-              </text>
-              <text class="post-open">查看</text>
-            </view>
+          <view class="camera-glyph">
+            <view class="camera-glyph-lens"></view>
           </view>
         </view>
       </view>
-    </block>
-  </block>
 
-  <button
-    wx:if="{{authStatus === 'ready'}}"
-    class="floating-publish"
-    hover-class="floating-publish-hover"
-    bindtap="onOpenPublish"
-  >
-    <text class="floating-plus">＋</text>
-    <text>发布</text>
-  </button>
+      <view wx:if="{{totalUnreadCount > 0}}" class="cover-unread">
+        <view class="cover-unread-dot"></view>
+        <text>{{totalUnreadCount}} 条新回应</text>
+      </view>
+
+      <view
+        class="cover-identity"
+        hover-class="cover-identity-hover"
+        aria-role="button"
+        aria-label="进入我的页面"
+        bindtap="onOpenProfile"
+      >
+        <view class="cover-identity-copy">
+          <text class="cover-nickname">{{currentUser.nickname}}</text>
+          <text class="cover-tagline">只属于你的朋友圈</text>
+        </view>
+        <image class="cover-avatar" src="{{currentUserAvatar}}" mode="aspectFill"></image>
+      </view>
+    </view>
+
+    <view class="feed-content">
+      <view class="feed-section-head">
+        <text class="feed-section-title">朋友圈</text>
+        <text wx:if="{{hasLoadedPosts}}" class="feed-section-count">{{posts.length}} 条记录</text>
+      </view>
+
+      <view wx:if="{{postsLoading && !hasLoadedPosts}}" class="feed-loading">
+        <view wx:for="{{[1, 2]}}" wx:key="*this" class="feed-skeleton">
+          <view class="skeleton-avatar"></view>
+          <view class="skeleton-main">
+            <view class="skeleton-line skeleton-line-name"></view>
+            <view class="skeleton-line"></view>
+            <view class="skeleton-line skeleton-line-short"></view>
+            <view class="skeleton-image"></view>
+            <view class="skeleton-line skeleton-line-meta"></view>
+          </view>
+        </view>
+      </view>
+
+      <view wx:elif="{{feedError && !hasLoadedPosts}}" class="feed-state">
+        <view class="empty-camera-icon">
+          <view class="camera-glyph">
+            <view class="camera-glyph-lens"></view>
+          </view>
+        </view>
+        <text class="feed-state-title">朋友圈暂时没有加载出来</text>
+        <text class="feed-state-message">{{feedError}}</text>
+        <button class="feed-state-button" bindtap="onRetryPosts">重新加载</button>
+      </view>
+
+      <view wx:elif="{{hasLoadedPosts && posts.length === 0}}" class="feed-state">
+        <view class="empty-camera-icon">
+          <view class="camera-glyph">
+            <view class="camera-glyph-lens"></view>
+          </view>
+        </view>
+        <text class="feed-state-title">这里还空着</text>
+        <text class="feed-state-message">发一条只属于自己的朋友圈吧。</text>
+        <button class="feed-state-button" bindtap="onOpenPublish">发表第一条</button>
+      </view>
+
+      <block wx:else>
+        <view wx:if="{{feedError}}" class="feed-inline-error">
+          <text>{{feedError}}</text>
+          <text class="feed-inline-retry" bindtap="onRetryPosts">重试</text>
+        </view>
+
+        <view class="feed-list">
+          <view
+            wx:for="{{posts}}"
+            wx:key="id"
+            class="feed-post {{actionMenuPostId === item.id ? 'feed-post-menu-open' : ''}}"
+          >
+            <image
+              class="feed-avatar"
+              src="{{item.authorAvatar}}"
+              mode="aspectFill"
+              bindtap="onOpenProfile"
+            ></image>
+
+            <view class="feed-post-main">
+              <view class="feed-author-row">
+                <text class="feed-nickname">{{item.author.nickname}}</text>
+                <text class="me-mark">我</text>
+              </view>
+
+              <text
+                wx:if="{{item.content}}"
+                class="feed-post-text"
+                data-id="{{item.id}}"
+                bindtap="onOpenPost"
+              >{{item.content}}</text>
+
+              <view
+                wx:if="{{item.images.length === 1}}"
+                class="feed-single-image-wrap"
+              >
+                <image
+                  class="feed-single-image"
+                  style="width: {{item.singleImageWidth}}rpx; height: {{item.singleImageHeight}}rpx;"
+                  src="{{item.images[0].displayUrl}}"
+                  mode="aspectFill"
+                  data-post-id="{{item.id}}"
+                  data-index="0"
+                  bindtap="onPreviewImage"
+                ></image>
+              </view>
+
+              <view
+                wx:elif="{{item.images.length > 1}}"
+                class="feed-image-grid feed-image-grid-{{item.images.length}}"
+              >
+                <image
+                  wx:for="{{item.images}}"
+                  wx:for-item="image"
+                  wx:for-index="imageIndex"
+                  wx:key="id"
+                  class="feed-grid-image"
+                  src="{{image.displayUrl}}"
+                  mode="aspectFill"
+                  data-post-id="{{item.id}}"
+                  data-index="{{imageIndex}}"
+                  bindtap="onPreviewImage"
+                ></image>
+              </view>
+
+              <view class="feed-post-meta">
+                <text class="feed-time">{{item.displayTime}}</text>
+                <view class="feed-more-wrap">
+                  <view
+                    class="feed-more-button"
+                    hover-class="feed-more-button-hover"
+                    data-id="{{item.id}}"
+                    catchtap="onToggleActionMenu"
+                  >
+                    <text>··</text>
+                  </view>
+                  <view
+                    wx:if="{{actionMenuPostId === item.id}}"
+                    class="post-action-menu"
+                    catchtap="noop"
+                  >
+                    <text
+                      class="post-action-item"
+                      data-id="{{item.id}}"
+                      bindtap="onOpenPost"
+                    >详情</text>
+                    <view class="post-action-divider"></view>
+                    <text
+                      class="post-action-item"
+                      data-id="{{item.id}}"
+                      bindtap="onOpenComments"
+                    >评论</text>
+                  </view>
+                </view>
+              </view>
+
+              <view
+                wx:if="{{item.hasInteractions}}"
+                class="interaction-bubble"
+                hover-class="interaction-bubble-hover"
+                data-id="{{item.id}}"
+                bindtap="onOpenPost"
+              >
+                <view wx:if="{{item.unreadCount > 0}}" class="interaction-unread-dot"></view>
+                <view wx:if="{{item.likeCount > 0}}" class="interaction-row">
+                  <text class="interaction-heart">♡</text>
+                  <text class="interaction-text">{{item.likeLabel}}</text>
+                </view>
+                <view wx:if="{{item.comments.length}}" class="interaction-comments">
+                  <view
+                    wx:for="{{item.comments}}"
+                    wx:key="id"
+                    wx:for-item="thread"
+                    class="interaction-thread"
+                  >
+                    <view
+                      class="interaction-comment-line"
+                      data-id="{{item.id}}"
+                      data-comment-id="{{thread.id}}"
+                      catchtap="onOpenComments"
+                    >
+                      <view class="interaction-comment-mark">评</view>
+                      <view class="interaction-comment-copy">
+                        <text class="interaction-comment-name">{{thread.author.nickname}}</text>
+                        <text class="interaction-comment-colon">：</text>
+                        <text class="interaction-comment-content">{{thread.content}}</text>
+                      </view>
+                    </view>
+
+                    <view
+                      wx:for="{{thread.replies}}"
+                      wx:key="id"
+                      wx:for-item="reply"
+                      class="interaction-reply"
+                      data-id="{{item.id}}"
+                      data-comment-id="{{reply.id}}"
+                      catchtap="onOpenComments"
+                    >
+                      <text class="interaction-comment-name">{{reply.author.nickname}}</text>
+                      <text class="interaction-reply-word"> 回复 </text>
+                      <text class="interaction-comment-name">{{reply.replyToUser.nickname}}</text>
+                      <text class="interaction-comment-colon">：</text>
+                      <text class="interaction-comment-content">{{reply.content}}</text>
+                    </view>
+                  </view>
+                </view>
+                <view
+                  wx:elif="{{item.commentCount > 0}}"
+                  class="interaction-row interaction-row-comment"
+                  data-id="{{item.id}}"
+                  catchtap="onOpenComments"
+                >
+                  <text class="interaction-comment-mark">评</text>
+                  <text class="interaction-text">{{item.commentCount}} 条评论，点击查看</text>
+                </view>
+              </view>
+            </view>
+          </view>
+        </view>
+      </block>
+    </view>
+
+    <view
+      wx:if="{{actionMenuPostId}}"
+      class="action-menu-mask"
+      catchtap="onCloseActionMenu"
+    ></view>
+  </block>
 </view>
