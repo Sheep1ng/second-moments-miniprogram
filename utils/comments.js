@@ -12,6 +12,12 @@ function normalizeComments(rawComments) {
         : ''
       const isAi = comment.source === 'ai' || Boolean(author.isAi)
       const replyTargetIsAi = Boolean(replyToUser && replyToUser.isAi)
+      const rawPartIndex = Number(comment.partIndex)
+      const partIndex =
+        Number.isInteger(rawPartIndex) && rawPartIndex >= 0
+          ? rawPartIndex
+          : 0
+      const groupId = comment.groupId ? String(comment.groupId) : ''
 
       return Object.assign({}, comment, {
         author: Object.assign({}, author, {
@@ -26,6 +32,8 @@ function normalizeComments(rawComments) {
             })
           : null,
         isAi,
+        groupId: groupId || null,
+        partIndex,
         isReply: Boolean(comment.parentCommentId),
         replyTargetIsAi,
         displayTime: formatRelativeTime(comment.createdAt)
@@ -46,15 +54,37 @@ function buildCommentThreads(rawComments) {
 
   const threads = []
   const threadById = {}
+  const rootGroups = {}
   comments.forEach(comment => {
     const parent = byId[Number(comment.parentCommentId)]
     if (!comment.parentCommentId || !parent) {
-      const thread = Object.assign({}, comment, { replies: [] })
-      threadById[Number(comment.id)] = thread
-      threads.push(thread)
+      const groupKey = comment.groupId
+        ? `group:${comment.groupId}`
+        : `comment:${comment.id}`
+      if (!rootGroups[groupKey]) {
+        rootGroups[groupKey] = []
+      }
+      rootGroups[groupKey].push(comment)
     }
   })
 
+  Object.keys(rootGroups).forEach(groupKey => {
+    const group = rootGroups[groupKey].sort((left, right) => {
+      const partDiff = Number(left.partIndex) - Number(right.partIndex)
+      return partDiff || Number(left.id) - Number(right.id)
+    })
+    const base = group[0]
+    const thread = Object.assign({}, base, {
+      parts: group.map(part => Object.assign({}, part)),
+      replies: []
+    })
+    threads.push(thread)
+    group.forEach(part => {
+      threadById[Number(part.id)] = thread
+    })
+  })
+
+  const replyGroups = {}
   comments.forEach(comment => {
     if (!comment.parentCommentId || !byId[Number(comment.parentCommentId)]) {
       return
@@ -73,8 +103,36 @@ function buildCommentThreads(rawComments) {
     }
     const thread = root ? threadById[Number(root.id)] : null
     if (thread) {
-      thread.replies.push(comment)
+      const groupKey = `${
+        thread.id
+      }:${comment.groupId || `comment:${comment.id}`}`
+      if (!replyGroups[groupKey]) {
+        replyGroups[groupKey] = {
+          thread,
+          comments: []
+        }
+      }
+      replyGroups[groupKey].comments.push(comment)
     }
+  })
+
+  Object.keys(replyGroups).forEach(groupKey => {
+    const group = replyGroups[groupKey]
+    const parts = group.comments
+      .sort((left, right) => {
+        const partDiff = Number(left.partIndex) - Number(right.partIndex)
+        return partDiff || Number(left.id) - Number(right.id)
+      })
+      .map(part => Object.assign({}, part))
+    const reply = Object.assign({}, parts[0], { parts })
+    group.thread.replies.push(reply)
+  })
+
+  threads.forEach(thread => {
+    thread.replies.sort((left, right) => {
+      const timeDiff = Number(left.createdAt) - Number(right.createdAt)
+      return timeDiff || Number(left.id) - Number(right.id)
+    })
   })
 
   return threads

@@ -308,6 +308,17 @@ class Comment(Base):
         nullable=True,
         index=True,
     )
+    group_key: Mapped[str | None] = mapped_column(
+        String(255),
+        nullable=True,
+        index=True,
+    )
+    part_index: Mapped[int] = mapped_column(
+        Integer,
+        nullable=False,
+        default=0,
+        server_default=text("0"),
+    )
     reply_to_user_id: Mapped[int | None] = mapped_column(
         ForeignKey("users.id", ondelete="SET NULL"),
         nullable=True,
@@ -414,6 +425,23 @@ class AiEngagementJob(Base):
         ForeignKey("comments.id", ondelete="CASCADE"),
         nullable=True,
         index=True,
+    )
+    comment_group_key: Mapped[str | None] = mapped_column(
+        String(255),
+        nullable=True,
+        index=True,
+    )
+    part_index: Mapped[int] = mapped_column(
+        Integer,
+        nullable=False,
+        default=0,
+        server_default=text("0"),
+    )
+    part_count: Mapped[int] = mapped_column(
+        Integer,
+        nullable=False,
+        default=1,
+        server_default=text("1"),
     )
     dedupe_key: Mapped[str] = mapped_column(
         String(255),

@@ -17,6 +17,8 @@ MAX_TOP_LEVEL_LIKES = 30
 MAX_TOP_LEVEL_COMMENTS = 15
 MIN_TOP_LEVEL_LIKES = 1
 MIN_TOP_LEVEL_COMMENTS = 1
+MAX_COMMENT_PARTS = 3
+MAX_MULTIPART_COMMENTS = 2
 
 AudienceRole = Literal["insider", "outsider", "passerby"]
 PlannedLength = Literal["tiny", "short", "medium", "long"]
@@ -84,9 +86,16 @@ class EngagementGuardrails:
     complexity_score: float
     max_likes: int
     max_comments: int
+    max_multipart_comments: int
     allow_comments: bool
     text_length: int
     image_count: int
+
+
+@dataclass(frozen=True, slots=True)
+class CommentPartDirection:
+    length: PlannedLength
+    direction: str
 
 
 @dataclass(frozen=True, slots=True)
@@ -95,6 +104,12 @@ class CommentDirection:
     length: PlannedLength
     topic: str
     direction: str
+    parts: tuple[CommentPartDirection, ...] = ()
+
+    def part_directions(self) -> tuple[CommentPartDirection, ...]:
+        if self.parts:
+            return self.parts
+        return (CommentPartDirection(length=self.length, direction=self.direction),)
 
 
 @dataclass(frozen=True, slots=True)
@@ -168,11 +183,17 @@ def evaluate_post_guardrails(
         )
     else:
         max_comments = 0
+    max_multipart_comments = (
+        min(MAX_MULTIPART_COMMENTS, 1 if max_comments <= 5 else 2)
+        if allow_comments
+        else 0
+    )
 
     return EngagementGuardrails(
         complexity_score=round(complexity, 3),
         max_likes=max_likes,
         max_comments=max_comments,
+        max_multipart_comments=max_multipart_comments,
         allow_comments=allow_comments,
         text_length=text_length,
         image_count=image_count,
@@ -209,6 +230,15 @@ def _normalize_length(value: object) -> PlannedLength:
     if text in {"long", "长", "长评", "认真"}:
         return "long"
     return "short"
+
+
+def _length_rank(length: PlannedLength) -> int:
+    return {
+        "tiny": 0,
+        "short": 1,
+        "medium": 2,
+        "long": 3,
+    }[length]
 
 
 def _clean_plan_text(value: object, *, max_length: int) -> str:
@@ -285,6 +315,7 @@ def parse_engagement_plan(
     seen_signatures: set[str] = set()
     has_unknown_reference = False
     passerby_count = 0
+    multipart_comment_count = 0
     for item in raw_comments:
         if len(comments) >= guardrails.max_comments:
             break
@@ -318,21 +349,86 @@ def parse_engagement_plan(
             if has_unknown_reference:
                 continue
             has_unknown_reference = True
+        raw_parts = item.get("parts") if isinstance(item, dict) else None
+        parts: list[CommentPartDirection] = []
+        part_signatures: set[str] = set()
+        if isinstance(raw_parts, list):
+            for part_item in raw_parts:
+                if len(parts) >= MAX_COMMENT_PARTS:
+                    break
+                if isinstance(part_item, str):
+                    raw_part_direction = part_item
+                    part_length = length
+                elif isinstance(part_item, dict):
+                    raw_part_direction = (
+                        part_item.get("direction")
+                        or part_item.get("brief")
+                        or part_item.get("text")
+                        or part_item.get("content")
+                    )
+                    part_length = _normalize_length(part_item.get("length"))
+                else:
+                    continue
+                part_direction = _clean_plan_text(
+                    raw_part_direction,
+                    max_length=240,
+                )
+                if not part_direction:
+                    continue
+                part_signature = _direction_signature(part_direction)
+                if (
+                    not part_signature
+                    or part_signature in seen_signatures
+                    or part_signature in part_signatures
+                ):
+                    continue
+                if _contains_unknown_reference(part_direction):
+                    if has_unknown_reference:
+                        continue
+                    has_unknown_reference = True
+                part_signatures.add(part_signature)
+                parts.append(
+                    CommentPartDirection(
+                        length=part_length,
+                        direction=part_direction,
+                    )
+                )
         if role == "passerby":
             if passerby_count >= 1:
                 continue
             passerby_count += 1
             length = "tiny"
+            if parts:
+                parts = [
+                    CommentPartDirection(
+                        length="tiny",
+                        direction=part.direction,
+                    )
+                    for part in parts[:1]
+                ]
         elif role == "outsider" and length == "long":
             length = "medium"
         topic = _clean_plan_text(raw_topic, max_length=24) or "日常"
         seen_signatures.add(signature)
+        if len(parts) >= 2:
+            if multipart_comment_count >= guardrails.max_multipart_comments:
+                parts = parts[:1]
+            else:
+                multipart_comment_count += 1
+                length = max(
+                    (part.length for part in parts),
+                    key=_length_rank,
+                )
+                seen_signatures.update(
+                    _direction_signature(part.direction) for part in parts
+                )
         comments.append(
             CommentDirection(
                 audience_role=role,
                 length=length,
                 topic=topic,
                 direction=direction,
+                parts=tuple(parts) if len(parts) >= 2 else (),
             )
         )
 
@@ -393,6 +489,8 @@ def describe_guardrails(guardrails: EngagementGuardrails) -> dict[str, object]:
     return {
         "max_likes": guardrails.max_likes,
         "max_comments": guardrails.max_comments,
+        "max_multipart_comments": guardrails.max_multipart_comments,
+        "max_parts_per_comment": MAX_COMMENT_PARTS,
         "allow_comments": guardrails.allow_comments,
         "complexity_hint": guardrails.complexity_score,
         "text_length": guardrails.text_length,
@@ -403,8 +501,11 @@ def describe_guardrails(guardrails: EngagementGuardrails) -> dict[str, object]:
 __all__ = [
     "AudienceRole",
     "CommentDirection",
+    "CommentPartDirection",
     "EngagementGuardrails",
     "EngagementPlanDraft",
+    "MAX_COMMENT_PARTS",
+    "MAX_MULTIPART_COMMENTS",
     "MAX_TOP_LEVEL_COMMENTS",
     "MAX_TOP_LEVEL_LIKES",
     "MIN_TOP_LEVEL_COMMENTS",

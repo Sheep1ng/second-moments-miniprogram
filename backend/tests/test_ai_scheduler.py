@@ -18,8 +18,14 @@ from backend.app.ai import scheduler as scheduler_module
 from backend.app.ai.jobs import (
     enqueue_post_engagement_plan,
     enqueue_reply_job_for_human_comment,
+    materialize_engagement_plan,
 )
 from backend.app.ai.personas import load_persona_nickname_pool
+from backend.app.ai.planner import (
+    CommentDirection,
+    CommentPartDirection,
+    EngagementPlanDraft,
+)
 from backend.app.ai.provider import LlmConfig, LlmError, LlmImage, LlmProvider
 from backend.app.ai.scheduler import run_due_jobs_once
 from backend.app.ai.safety import crisis_support_response
@@ -68,6 +74,11 @@ class StyledFakeProvider:
                 "images": images,
             }
         )
+        part_suffix = ""
+        if "你当前只写第 2 条" in system_prompt:
+            part_suffix = "再补一句刚才没说完的。"
+        elif "你当前只写第 3 条" in system_prompt:
+            part_suffix = "最后又想到一个小细节。"
         if "互动策划" in system_prompt:
             limits_match = re.search(r'"limits":(\{[^}]+\})', user_prompt)
             limits = json.loads(limits_match.group(1)) if limits_match else {}
@@ -115,8 +126,14 @@ class StyledFakeProvider:
         match = re.search(r"虚拟伙伴「([^」]+)」", system_prompt)
         if match is not None:
             if '"task":"reply"' in user_prompt:
-                return f"回你一句，{match.group(1)}觉得你这么说挺舒服的。"
-            return f"这段晚霞确实有点东西，{match.group(1)}路过留一句。"
+                return (
+                    f"回你一句，{match.group(1)}觉得你这么说挺舒服的。"
+                    f"{part_suffix}"
+                )
+            return (
+                f"这段晚霞确实有点东西，{match.group(1)}路过留一句。"
+                f"{part_suffix}"
+            )
         return "你记住了饭菜刚出锅的那一点热气，很具体也很暖。"
 
 
@@ -388,6 +405,100 @@ class SchedulerTests(unittest.IsolatedAsyncioTestCase):
         self.assertGreaterEqual(len(provider.calls), 1)
         self.assertEqual(len(provider.calls), 1 + len(comment_jobs))
 
+    async def test_planned_multipart_comment_stays_one_logical_comment(self) -> None:
+        post = self._create_post()
+        with self.Session() as db:
+            owner = db.get(User, self.owner_id)
+            plan = enqueue_post_engagement_plan(
+                db,
+                post=db.get(Post, post.id),
+                owner=owner,
+                now=1_000,
+            )
+            self.assertIsNotNone(plan)
+            jobs = materialize_engagement_plan(
+                db,
+                plan=plan,
+                post=db.get(Post, post.id),
+                owner=owner,
+                now=1_000,
+                rng=random.Random(9),
+                draft=EngagementPlanDraft(
+                    like_count=0,
+                    topic_tags=("晚霞",),
+                    comments=(
+                        CommentDirection(
+                            audience_role="insider",
+                            length="medium",
+                            topic="晚霞",
+                            direction="先被晚霞颜色吸引，再补充舍不得走的感觉。",
+                            parts=(
+                                CommentPartDirection(
+                                    length="short",
+                                    direction="先说橘粉色的晚霞很像橘子汽水。",
+                                ),
+                                CommentPartDirection(
+                                    length="short",
+                                    direction="再补充站着看了十分钟还舍不得走。",
+                                ),
+                                CommentPartDirection(
+                                    length="medium",
+                                    direction="最后说手机没拍出现场那种层次。",
+                                ),
+                            ),
+                        ),
+                    ),
+                ),
+            )
+            self.assertEqual(len(jobs), 3)
+            self.assertEqual(len({job.persona_user_id for job in jobs}), 1)
+            self.assertEqual(len({job.comment_group_key for job in jobs}), 1)
+            self.assertEqual([job.part_index for job in jobs], [0, 1, 2])
+            self.assertEqual({job.part_count for job in jobs}, {3})
+            self.assertEqual(plan.comment_count, 1)
+            plan.status = "done"
+            plan.finished_at = 2_000
+            for job in jobs:
+                job.run_after = 2_000
+            db.commit()
+
+        provider = StyledFakeProvider()
+        result = await run_due_jobs_once(
+            session_factory=self.Session,
+            provider=provider,
+            now=2_000,
+            limit=10,
+        )
+        self.assertEqual(result.done, 3)
+        self.assertEqual(len(provider.calls), 3)
+        self.assertIn(
+            "路过留一句",
+            provider.calls[1]["user"],
+        )
+        self.assertIn(
+            "没说完",
+            provider.calls[2]["user"],
+        )
+        with self.Session() as db:
+            comments = db.scalars(
+                select(Comment)
+                .where(Comment.post_id == post.id)
+                .order_by(Comment.part_index.asc())
+            ).all()
+            self.assertEqual(len(comments), 3)
+            self.assertEqual(len({comment.author_id for comment in comments}), 1)
+            self.assertEqual(len({comment.group_key for comment in comments}), 1)
+            self.assertEqual([comment.part_index for comment in comments], [0, 1, 2])
+            self.assertEqual(len({comment.content for comment in comments}), 3)
+            self.assertEqual(
+                db.scalar(
+                    select(func.count(Notification.id)).where(
+                        Notification.post_id == post.id
+                    )
+                ),
+                1,
+            )
+
     async def test_disconnected_model_fails_job_without_touching_post(self) -> None:
         post = self._create_post()
         with self.Session() as db:
@@ -608,7 +719,7 @@ class SchedulerTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn(str(Path(temp_dir)), str(call["user"]))
         self.assertIn('"attached_image_count":1', str(call["user"]))
 
-    def test_reply_round_cap_and_single_target_persona(self) -> None:
+    def test_unlimited_reply_jobs_and_single_target_persona(self) -> None:
         post = self._create_post()
         now = 10_000
         with self.Session() as db:
@@ -623,7 +734,7 @@ class SchedulerTests(unittest.IsolatedAsyncioTestCase):
             db.add(root)
             db.flush()
             latest_ai = root
-            for round_index in range(4):
+            for round_index in range(6):
                 human = Comment(
                     post_id=post.id,
                     author_id=owner.id,
@@ -644,26 +755,193 @@ class SchedulerTests(unittest.IsolatedAsyncioTestCase):
                     now=now,
                     rng=random.Random(round_index),
                 )
-                if round_index < 3:
-                    self.assertIsNotNone(job)
-                    self.assertEqual(job.persona_user_id, self.azhi_id)
-                    self.assertEqual(job.target_comment_id, human.id)
-                    job.status = "done"
-                    ai_reply = Comment(
-                        post_id=post.id,
-                        author_id=self.azhi_id,
-                        parent_comment_id=human.id,
-                        reply_to_user_id=owner.id,
-                        content=f"第 {round_index + 1} 次回应",
-                        source="ai",
-                        is_read=False,
-                    )
-                    db.add(ai_reply)
-                    db.flush()
-                    latest_ai = ai_reply
-                else:
-                    self.assertIsNone(job)
+                self.assertIsNotNone(job)
+                self.assertEqual(job.persona_user_id, self.azhi_id)
+                self.assertEqual(job.target_comment_id, human.id)
+                job.status = "done"
+                ai_reply = Comment(
+                    post_id=post.id,
+                    author_id=self.azhi_id,
+                    parent_comment_id=human.id,
+                    reply_to_user_id=owner.id,
+                    content=f"第 {round_index + 1} 次回应",
+                    source="ai",
+                    is_read=False,
+                )
+                db.add(ai_reply)
+                db.flush()
+                latest_ai = ai_reply
             db.commit()
+
+    async def test_reply_job_after_many_rounds_is_executed(self) -> None:
+        post = self._create_post()
+        with self.Session() as db:
+            owner = db.get(User, self.owner_id)
+            latest_ai = Comment(
+                post_id=post.id,
+                author_id=self.azhi_id,
+                content="这阵晚霞听着很舒服。",
+                source="ai",
+                is_read=False,
+            )
+            db.add(latest_ai)
+            db.flush()
+            for round_index in range(4):
+                human = Comment(
+                    post_id=post.id,
+                    author_id=owner.id,
+                    parent_comment_id=latest_ai.id,
+                    reply_to_user_id=self.azhi_id,
+                    content=f"已有第 {round_index + 1} 次回复",
+                    source="human",
+                    is_read=True,
+                )
+                db.add(human)
+                db.flush()
+                latest_ai = Comment(
+                    post_id=post.id,
+                    author_id=self.azhi_id,
+                    parent_comment_id=human.id,
+                    reply_to_user_id=owner.id,
+                    content=f"已有第 {round_index + 1} 次回应",
+                    source="ai",
+                    is_read=False,
+                )
+                db.add(latest_ai)
+                db.flush()
+
+            human = Comment(
+                post_id=post.id,
+                author_id=owner.id,
+                parent_comment_id=latest_ai.id,
+                reply_to_user_id=self.azhi_id,
+                content="第 5 次回复",
+                source="human",
+                is_read=True,
+            )
+            db.add(human)
+            db.flush()
+            job = enqueue_reply_job_for_human_comment(
+                db,
+                post=db.get(Post, post.id),
+                human_comment=human,
+                parent_comment=db.get(Comment, latest_ai.id),
+                owner=owner,
+                now=1_000,
+                rng=random.Random(10),
+            )
+            self.assertIsNotNone(job)
+            job.run_after = 1_000
+            job_id = job.id
+            db.commit()
+
+        result = await run_due_jobs_once(
+            session_factory=self.Session,
+            provider=StyledFakeProvider(),
+            now=2_000,
+        )
+        self.assertEqual(result.done, 1)
+        with self.Session() as db:
+            job = db.get(AiEngagementJob, job_id)
+            self.assertEqual(job.status, "done")
+            reply = db.scalar(
+                select(Comment).where(Comment.parent_comment_id == human.id)
+            )
+            self.assertIsNotNone(reply)
+            self.assertEqual(reply.author_id, self.azhi_id)
+
+    async def test_multipart_reply_continues_context_as_one_logical_reply(self) -> None:
+        post = self._create_post()
+        with self.Session() as db:
+            owner = db.get(User, self.owner_id)
+            root_first = Comment(
+                post_id=post.id,
+                author_id=self.azhi_id,
+                group_key="comment:post:root:azhi",
+                part_index=0,
+                content="先发一句晚霞真好看。",
+                source="ai",
+                is_read=False,
+            )
+            root_second = Comment(
+                post_id=post.id,
+                author_id=self.azhi_id,
+                group_key="comment:post:root:azhi",
+                part_index=1,
+                content="再补一句站着不想走。",
+                source="ai",
+                is_read=False,
+            )
+            db.add_all([root_first, root_second])
+            db.flush()
+            human = Comment(
+                post_id=post.id,
+                author_id=owner.id,
+                parent_comment_id=root_second.id,
+                reply_to_user_id=self.azhi_id,
+                content="你也喜欢这种晚霞吗？",
+                source="human",
+                is_read=True,
+            )
+            db.add(human)
+            db.flush()
+            first_job = enqueue_reply_job_for_human_comment(
+                db,
+                post=db.get(Post, post.id),
+                human_comment=human,
+                parent_comment=root_second,
+                owner=owner,
+                now=1_000,
+                rng=random.Random(4),
+                part_count=3,
+            )
+            self.assertIsNotNone(first_job)
+            jobs = db.scalars(
+                select(AiEngagementJob)
+                .where(AiEngagementJob.target_comment_id == human.id)
+                .order_by(AiEngagementJob.part_index.asc())
+            ).all()
+            self.assertEqual(len(jobs), 3)
+            self.assertEqual([job.part_index for job in jobs], [0, 1, 2])
+            self.assertEqual({job.part_count for job in jobs}, {3})
+            self.assertEqual(len({job.comment_group_key for job in jobs}), 1)
+            for job in jobs:
+                job.run_after = 2_000
+            db.commit()
+            human_id = human.id
+
+        provider = StyledFakeProvider()
+        result = await run_due_jobs_once(
+            session_factory=self.Session,
+            provider=provider,
+            now=2_000,
+            limit=10,
+        )
+        self.assertEqual(result.done, 3)
+        self.assertEqual(len(provider.calls), 3)
+        self.assertIn("晚霞真好看", provider.calls[0]["user"])
+        self.assertIn("站着不想走", provider.calls[0]["user"])
+        self.assertIn("回你一句", provider.calls[1]["user"])
+        self.assertIn("没说完", provider.calls[2]["user"])
+        with self.Session() as db:
+            replies = db.scalars(
+                select(Comment)
+                .where(Comment.parent_comment_id == human_id)
+                .order_by(Comment.part_index.asc())
+            ).all()
+            self.assertEqual(len(replies), 3)
+            self.assertEqual([reply.part_index for reply in replies], [0, 1, 2])
+            self.assertEqual(len({reply.group_key for reply in replies}), 1)
+            self.assertEqual(len({reply.content for reply in replies}), 3)
+            self.assertEqual(
+                db.scalar(
+                    select(func.count(Notification.id)).where(
+                        Notification.post_id == post.id,
+                        Notification.type == "reply",
+                    )
+                ),
+                1,
+            )
 
     async def test_generated_resident_can_reply_to_user_follow_up(self) -> None:
         post = self._create_post(

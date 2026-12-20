@@ -244,16 +244,19 @@
                     class="interaction-thread"
                   >
                     <view
+                      wx:for="{{thread.parts}}"
+                      wx:key="id"
+                      wx:for-item="threadPart"
                       class="interaction-comment-line"
                       data-id="{{item.id}}"
-                      data-comment-id="{{thread.id}}"
+                      data-comment-id="{{threadPart.id}}"
                       catchtap="onOpenComments"
                     >
                       <view class="interaction-comment-mark">评</view>
                       <view class="interaction-comment-copy">
-                        <text class="interaction-comment-name">{{thread.author.nickname}}</text>
+                        <text class="interaction-comment-name">{{threadPart.author.nickname}}</text>
                         <text class="interaction-comment-colon">：</text>
-                        <text class="interaction-comment-content">{{thread.content}}</text>
+                        <text class="interaction-comment-content">{{threadPart.content}}</text>
                       </view>
                     </view>
 
@@ -261,16 +264,23 @@
                       wx:for="{{thread.replies}}"
                       wx:key="id"
                       wx:for-item="reply"
-                      class="interaction-reply"
-                      data-id="{{item.id}}"
-                      data-comment-id="{{reply.id}}"
-                      catchtap="onOpenComments"
+                      class="interaction-reply-group"
                     >
-                      <text class="interaction-comment-name">{{reply.author.nickname}}</text>
-                      <text class="interaction-reply-word"> 回复 </text>
-                      <text class="interaction-comment-name">{{reply.replyToUser.nickname}}</text>
-                      <text class="interaction-comment-colon">：</text>
-                      <text class="interaction-comment-content">{{reply.content}}</text>
+                      <view
+                        wx:for="{{reply.parts}}"
+                        wx:key="id"
+                        wx:for-item="replyPart"
+                        class="interaction-reply"
+                        data-id="{{item.id}}"
+                        data-comment-id="{{replyPart.id}}"
+                        catchtap="onOpenComments"
+                      >
+                        <text class="interaction-comment-name">{{replyPart.author.nickname}}</text>
+                        <text class="interaction-reply-word"> 回复 </text>
+                        <text class="interaction-comment-name">{{replyPart.replyToUser.nickname}}</text>
+                        <text class="interaction-comment-colon">：</text>
+                        <text class="interaction-comment-content">{{replyPart.content}}</text>
+                      </view>
                     </view>
                   </view>
                 </view>

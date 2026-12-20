@@ -136,6 +136,11 @@ class CommentResponse(BaseModel):
     post_id: int = Field(alias="postId")
     author: CommentAuthorResponse
     parent_comment_id: int | None = Field(alias="parentCommentId")
+    group_id: str | None = Field(
+        alias="groupId",
+        description="同一逻辑评论的多段发言共享该标识；单条旧评论可为空。",
+    )
+    part_index: int = Field(alias="partIndex", ge=0)
     reply_to_user_id: int | None = Field(alias="replyToUserId")
     reply_to_user: CommentAuthorResponse | None = Field(alias="replyToUser")
     content: str
@@ -162,7 +167,9 @@ class PostResponse(BaseModel):
     comment_count: int = Field(alias="commentCount")
     ai_comment_count: int = Field(
         alias="aiCommentCount",
-        description="由 AI 居民生成的评论和回复数量。",
+        description=(
+            "由 AI 居民生成的逻辑评论和回复数量；同一角色同一次发言拆成的多段只计一条。"
+        ),
         ge=0,
     )
     unread_count: int = Field(alias="unreadCount")

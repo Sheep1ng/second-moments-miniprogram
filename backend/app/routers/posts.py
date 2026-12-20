@@ -4,7 +4,17 @@ import logging
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Path, Response, status
-from sqlalchemy import MetaData, Table, delete, func, inspect, select
+from sqlalchemy import (
+    MetaData,
+    String,
+    Table,
+    cast,
+    delete,
+    distinct,
+    func,
+    inspect,
+    select,
+)
 from sqlalchemy.orm import Session as OrmSession, joinedload, selectinload
 
 from ..ai.jobs import (
@@ -116,6 +126,8 @@ def serialize_comment(comment: Comment) -> CommentResponse:
             is_ai=is_ai,
         ),
         parent_comment_id=comment.parent_comment_id,
+        group_id=comment.group_key,
+        part_index=comment.part_index,
         reply_to_user_id=comment.reply_to_user_id,
         reply_to_user=reply_to_user,
         content=comment.content,
@@ -151,10 +163,14 @@ def get_comments_by_post_ids(
 
 
 def build_post_statement():
+    logical_comment_key = func.coalesce(
+        Comment.group_key,
+        cast(Comment.id, String),
+    )
     comment_counts = (
         select(
             Comment.post_id.label("post_id"),
-            func.count(Comment.id).label("comment_count"),
+            func.count(distinct(logical_comment_key)).label("comment_count"),
         )
         .group_by(Comment.post_id)
         .subquery()
@@ -162,7 +178,7 @@ def build_post_statement():
     ai_comment_counts = (
         select(
             Comment.post_id.label("post_id"),
-            func.count(Comment.id).label("ai_comment_count"),
+            func.count(distinct(logical_comment_key)).label("ai_comment_count"),
         )
         .where(Comment.source == "ai")
         .group_by(Comment.post_id)

@@ -232,8 +232,16 @@ class AiInteractionApiTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(human_reply["replyToUser"]["isAi"])
 
         with self.Session() as db:
-            jobs = db.scalars(select(AiEngagementJob)).all()
-            self.assertEqual(len(jobs), 1)
+            jobs = db.scalars(
+                select(AiEngagementJob).order_by(AiEngagementJob.part_index.asc())
+            ).all()
+            self.assertGreaterEqual(len(jobs), 1)
+            self.assertLessEqual(len(jobs), 3)
+            self.assertEqual(len({job.comment_group_key for job in jobs}), 1)
+            self.assertEqual(
+                [job.part_index for job in jobs],
+                list(range(len(jobs))),
+            )
             reply_job = jobs[0]
             self.assertEqual(reply_job.job_type, "reply")
             self.assertEqual(reply_job.status, "pending")
@@ -661,6 +669,112 @@ class AiInteractionApiTests(unittest.IsolatedAsyncioTestCase):
             second_item["comments"][0]["content"],
             "另一条朋友圈的评论",
         )
+
+    def test_multipart_messages_count_as_one_comment_per_logical_group(self) -> None:
+        with self.Session() as db:
+            post = Post(author_id=self.owner_id, content="多段评论计数测试")
+            db.add(post)
+            db.flush()
+            root_first = Comment(
+                post_id=post.id,
+                author_id=self.azhi_id,
+                group_key="comment:post:multi:azhi",
+                part_index=0,
+                content="第一段先发晚霞颜色。",
+                source="ai",
+                is_read=False,
+            )
+            root_second = Comment(
+                post_id=post.id,
+                author_id=self.azhi_id,
+                group_key="comment:post:multi:azhi",
+                part_index=1,
+                content="第二段再补一句风也很轻。",
+                source="ai",
+                is_read=False,
+            )
+            db.add_all([root_first, root_second])
+            db.flush()
+            human = Comment(
+                post_id=post.id,
+                author_id=self.owner_id,
+                parent_comment_id=root_second.id,
+                reply_to_user_id=self.azhi_id,
+                content="你也看到了吗？",
+                source="human",
+                is_read=True,
+            )
+            db.add(human)
+            db.flush()
+            db.add_all(
+                [
+                    Comment(
+                        post_id=post.id,
+                        author_id=self.azhi_id,
+                        parent_comment_id=human.id,
+                        group_key="reply:human-comment:multi",
+                        part_index=0,
+                        reply_to_user_id=self.owner_id,
+                        content="看到了，第一眼就觉得很亮。",
+                        source="ai",
+                        is_read=False,
+                    ),
+                    Comment(
+                        post_id=post.id,
+                        author_id=self.azhi_id,
+                        parent_comment_id=human.id,
+                        group_key="reply:human-comment:multi",
+                        part_index=1,
+                        reply_to_user_id=self.owner_id,
+                        content="而且云边还有一点粉。",
+                        source="ai",
+                        is_read=False,
+                    ),
+                ]
+            )
+            db.commit()
+            post_id = post.id
+
+        comments_response = self.client.get(
+            f"/api/me/posts/{post_id}/comments",
+            headers=self.owner_headers,
+        )
+        self.assertEqual(comments_response.status_code, 200)
+        comments = comments_response.json()
+        self.assertEqual(len(comments), 5)
+        self.assertEqual(comments[0]["groupId"], "comment:post:multi:azhi")
+        self.assertEqual(comments[0]["partIndex"], 0)
+        self.assertEqual(comments[1]["groupId"], "comment:post:multi:azhi")
+        self.assertEqual(comments[1]["partIndex"], 1)
+        self.assertEqual(comments[3]["groupId"], "reply:human-comment:multi")
+        self.assertEqual(comments[3]["partIndex"], 0)
+        self.assertEqual(comments[4]["partIndex"], 1)
+
+        detail = self.client.get(
+            f"/api/me/posts/{post_id}",
+            headers=self.owner_headers,
+        ).json()
+        self.assertEqual(detail["commentCount"], 3)
+        self.assertEqual(detail["aiCommentCount"], 2)
+
+        timeline_item = self.client.get(
+            "/api/me/timeline",
+            headers=self.owner_headers,
+        ).json()[0]
+        self.assertEqual(timeline_item["commentCount"], 3)
+        self.assertEqual(timeline_item["aiCommentCount"], 2)
+        self.assertEqual(len(timeline_item["comments"]), 5)
+
+        unread = self.client.get(
+            "/api/me/interactions/unread-count",
+            headers=self.owner_headers,
+        ).json()
+        self.assertEqual(unread["unreadCount"], 2)
+        interactions = self.client.get(
+            "/api/me/interactions",
+            headers=self.owner_headers,
+        ).json()
+        self.assertEqual(len(interactions), 2)
 
 
 if __name__ == "__main__":

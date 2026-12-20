@@ -41,10 +41,18 @@ _PLANNER_SYSTEM_PROMPT = (
     "short 约 8～35 字；medium 约 30～80 字；long 约 70～180 字。passerby 必须用 tiny；"
     "不要为了显得认真而拉长，简单帖子多数应为 tiny 或 short。\n"
     "7. 不规划联系方式、站外链接、隐私打探、医疗诊断、情感控制、辱骂或危险内容。\n"
-    "8. 只输出一个合法 JSON 对象，不要 Markdown 代码块、解释或思考过程。格式：\n"
+    "8. 是否把一条逻辑评论拆成多次发送，也必须现在一起规划。comments 的数量按逻辑评论计算，"
+    "不按实际发送段数计算。大多数评论只规划 1 段（省略 parts 或只给 1 项）；"
+    "只有确实像话没说完先发一句、随后补充细节，或临时想到再补一句等自然场景，"
+    "才给某条评论规划 2～3 个 parts，且整帖最多 max_multipart_comments 条评论可以这样拆。"
+    "各 part 必须围绕同一想法前后承接，禁止为凑条数硬拆或重复；passerby 通常只发一段。"
+    "如果提供 parts，每个元素包含该段的 length 和 direction。\n"
+    "9. 只输出一个合法 JSON 对象，不要 Markdown 代码块、解释或思考过程。格式：\n"
     '{"summary":"对帖子热度与话题的简短判断","topic_tags":["话题1","话题2"],"like_count":4,'
     '"comments":[{"audience_role":"insider|outsider|passerby","length":"tiny|short|medium|long",'
-    '"topic":"评论关注的话题","direction":"给评论生成者的具体方向，不是最终评论文案"}]}'
+    '"topic":"评论关注的话题","direction":"这条逻辑评论的整体方向",'
+    '"parts":[{"length":"short","direction":"先发哪一层意思"},'
+    '{"length":"short","direction":"随后承接或补充什么"}]}]}'
 )
 
 
@@ -52,7 +60,7 @@ _PLANNER_SYSTEM_PROMPT = (
 class ThreadTurn:
     """A single untrusted thread item. It deliberately carries no database IDs."""
 
-    speaker: Literal["human", "ai"]
+    speaker: Literal["human", "ai", "self"]
     content: str
     is_target: bool = False
     author_name: str = ""
@@ -91,6 +99,8 @@ def _task_system_contract(
     *,
     task: Literal["comment", "reply"],
     max_length: int,
+    part_index: int = 0,
+    part_count: int = 1,
 ) -> str:
     if task == "comment":
         task_line = (
@@ -110,11 +120,30 @@ def _task_system_contract(
             "认不出作品名/地名时不要反复说“番名认不出”，可以只看能确认的内容回应或坦白说一次不知道。"
             "不要回复其他虚拟伙伴，不要引入线程外的人物或事实。"
         )
+    if part_count > 1:
+        position = part_index + 1
+        if part_index == 0:
+            multi_instruction = (
+                f"同一位网友会把这次回应拆成 {part_count} 条连续消息发送，"
+                f"你当前只写第 1 条。先自然发出最想说的核心一句或半句，"
+                "给对方留下后面补充、接一句或改口的空间，不要把所有意思一次说满，"
+                "也不要提到自己正在分段。"
+            )
+        else:
+            multi_instruction = (
+                f"同一位网友正在把这次回应拆成 {part_count} 条连续消息发送，"
+                f"你当前只写第 {position} 条。必须承接线程里标记为自己的前几条内容，"
+                "再补充细节、改口、接梗或想到的新一句；不要复读，"
+                "不要假装自己一次只发过一条，也不要提到分段、计划或输出格式。"
+            )
+    else:
+        multi_instruction = ""
+    multi_block = f"{multi_instruction}\n" if multi_instruction else ""
     return (
-        f"{task_line}\n"
+        f"{task_line}\n{multi_block}"
         "长度由你的角色习惯、策划方向和内容决定：可以只有 2～8 个字，也可以自然写到 60～180 个字；"
         "不要为了显得完整而硬凑主谓宾、总结或建议。\n"
-        f"只输出最终的一条中文纯文本，最多 {max_length} 个字符。"
+        f"只输出当前这一条最终中文纯文本，最多 {max_length} 个字符。"
         "不要输出引号、星号、编号、换行、思考过程、解释或任何前后缀。"
         "只依据给出的帖子和线程；没有附上图片时，不得声称或暗示自己看过图片。"
     )
@@ -131,6 +160,8 @@ def _build_prompt(
     max_length: int,
     engagement_direction: str | None = None,
     audience_role: str | None = None,
+    part_index: int = 0,
+    part_count: int = 1,
 ) -> PromptBundle:
     safe_post = _prepare_material(post_text, max_length=MAX_POST_INPUT_LENGTH)
 
@@ -140,7 +171,14 @@ def _build_prompt(
         None,
     )
     if task == "reply" and target_index is not None:
-        selected_turns = selected_turns[: target_index + 1]
+        selected_turns = (
+            selected_turns[: target_index + 1]
+            + [
+                turn
+                for turn in selected_turns[target_index + 1 :]
+                if turn.speaker == "self"
+            ]
+        )
     selected_turns = selected_turns[-MAX_THREAD_TURNS:]
 
     safe_turns: list[dict[str, object]] = []
@@ -156,7 +194,11 @@ def _build_prompt(
         ) if turn.author_name else ""
         all_material.append(content)
         turn_payload: dict[str, object] = {
-            "speaker": "发帖人" if turn.speaker == "human" else "其他网友",
+            "speaker": {
+                "human": "发帖人",
+                "self": "你刚连续发送的内容",
+                "ai": "其他网友",
+            }[turn.speaker],
             "content": content,
             "target": bool(turn.is_target),
         }
@@ -164,7 +206,7 @@ def _build_prompt(
             turn_payload["author"] = safe_author
         safe_turns.append(turn_payload)
 
-    if task == "reply" and (not safe_turns or not safe_turns[-1]["target"]):
+    if task == "reply" and not any(turn["target"] for turn in safe_turns):
         raise ValueError("A reply prompt requires a target user turn")
 
     concerns = detect_safety_concerns("\n".join(all_material))
@@ -189,9 +231,15 @@ def _build_prompt(
         "attached_image_count": attached_image_count,
     }
     material_json = _escape_json_for_prompt(task_material)
+    task_contract = _task_system_contract(
+        task=task,
+        max_length=max_length,
+        part_index=part_index,
+        part_count=part_count,
+    )
     system_prompt = (
         f"{persona.system_prompt}\n\n"
-        f"{_task_system_contract(task=task, max_length=max_length)}"
+        f"{task_contract}"
     )
     role_label = {
         "insider": "圈内人",
@@ -246,6 +294,8 @@ def build_comment_prompt(
     max_length: int = MAX_GENERATED_COMMENT_LENGTH,
     engagement_direction: str | None = None,
     audience_role: str | None = None,
+    part_index: int = 0,
+    part_count: int = 1,
 ) -> PromptBundle:
     return _build_prompt(
         persona=persona,
@@ -257,6 +307,8 @@ def build_comment_prompt(
         max_length=max_length,
         engagement_direction=engagement_direction,
         audience_role=audience_role,
+        part_index=part_index,
+        part_count=part_count,
     )
 
 
@@ -268,6 +320,8 @@ def build_reply_prompt(
     total_image_count: int = 0,
     attached_image_count: int = 0,
     max_length: int = MAX_GENERATED_COMMENT_LENGTH,
+    part_index: int = 0,
+    part_count: int = 1,
 ) -> PromptBundle:
     return _build_prompt(
         persona=persona,
@@ -277,6 +331,8 @@ def build_reply_prompt(
         total_image_count=max(0, total_image_count),
         attached_image_count=max(0, attached_image_count),
         max_length=max_length,
+        part_index=part_index,
+        part_count=part_count,
     )
 
 

@@ -6,7 +6,6 @@ import os
 import random
 import re
 import unicodedata
-from collections import defaultdict, deque
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -31,7 +30,7 @@ from ..models import (
     User,
     now_ms as current_time_ms,
 )
-from .jobs import MAX_AI_REPLY_ROUNDS, materialize_engagement_plan
+from .jobs import materialize_engagement_plan
 from .planner import (
     CommentDirection,
     EngagementGuardrails,
@@ -66,8 +65,8 @@ logger = logging.getLogger(__name__)
 UPLOAD_DIR = BACKEND_DIR / "uploads"
 MAX_VISION_IMAGES = 3
 MAX_VISION_IMAGE_BYTES = 2 * 1024 * 1024
-DEFAULT_DAILY_MODEL_CALL_LIMIT = 120
-DEFAULT_POST_MODEL_CALL_LIMIT = 24
+DEFAULT_DAILY_MODEL_CALL_LIMIT = 300
+DEFAULT_POST_MODEL_CALL_LIMIT = 40
 MAX_JOB_ATTEMPTS = 3
 SCHEDULER_BATCH_SIZE = 20
 SHANGHAI_OFFSET_MS = 8 * 60 * 60 * 1000
@@ -101,6 +100,9 @@ class ClaimedJob:
     owner_user_id: int
     post_id: int
     target_comment_id: int | None
+    comment_group_key: str | None
+    part_index: int
+    part_count: int
 
 
 @dataclass(frozen=True, slots=True)
@@ -216,6 +218,9 @@ def _claim_next_due_job(
                 AiEngagementJob.owner_user_id,
                 AiEngagementJob.post_id,
                 AiEngagementJob.target_comment_id,
+                AiEngagementJob.comment_group_key,
+                AiEngagementJob.part_index,
+                AiEngagementJob.part_count,
             )
             .where(
                 AiEngagementJob.status == "pending",
@@ -252,6 +257,11 @@ def _claim_next_due_job(
                     target_comment_id=(
                         int(row[5]) if row[5] is not None else None
                     ),
+                    comment_group_key=(
+                        str(row[6]) if row[6] is not None else None
+                    ),
+                    part_index=int(row[7]),
+                    part_count=int(row[8]),
                 )
         db.commit()
     return None
@@ -574,6 +584,7 @@ def _recent_top_level_turns(
         .where(
             Comment.post_id == post_id,
             Comment.parent_comment_id.is_(None),
+            Comment.part_index == 0,
             Comment.author_id != persona_user_id,
         )
         .order_by(Comment.created_at.desc(), Comment.id.desc())
@@ -593,6 +604,7 @@ def _reply_thread_turns(
     comments: Sequence[Comment],
     *,
     target_comment_id: int,
+    persona_user_id: int,
 ) -> tuple[ThreadTurn, ...]:
     by_id = {comment.id: comment for comment in comments}
     chain: list[Comment] = []
@@ -605,48 +617,58 @@ def _reply_thread_turns(
             break
         current = by_id.get(current.parent_comment_id)
     chain.reverse()
+    expanded: list[Comment] = []
+    expanded_ids: set[int] = set()
+    comments_by_group: dict[str, list[Comment]] = {}
+    for comment in comments:
+        if comment.group_key:
+            comments_by_group.setdefault(comment.group_key, []).append(comment)
+    for comment in chain:
+        if comment.group_key:
+            for member in comments_by_group.get(comment.group_key, ()):
+                if member.id not in expanded_ids:
+                    expanded.append(member)
+                    expanded_ids.add(member.id)
+        if comment.id not in expanded_ids:
+            expanded.append(comment)
+            expanded_ids.add(comment.id)
     return tuple(
         ThreadTurn(
-            speaker="ai" if comment.source == "ai" else "human",
+            speaker=(
+                "self"
+                if comment.author_id == persona_user_id
+                else "ai"
+                if comment.source == "ai"
+                else "human"
+            ),
             content=comment.content,
             is_target=comment.id == target_comment_id,
             author_name=comment.author.nickname,
         )
-        for comment in chain
+        for comment in expanded
     )
 
 
-def _count_ai_followups(
-    comments: Sequence[Comment],
+def _previous_group_comments(
+    db: OrmSession,
     *,
-    target_comment_id: int,
-) -> int:
-    by_id = {comment.id: comment for comment in comments}
-    root = by_id.get(target_comment_id)
-    visited: set[int] = set()
-    while root is not None and root.id not in visited:
-        visited.add(root.id)
-        if root.parent_comment_id is None:
-            break
-        root = by_id.get(root.parent_comment_id)
-    if root is None:
-        return 0
-    children: dict[int, list[Comment]] = defaultdict(list)
-    for comment in comments:
-        if comment.parent_comment_id is not None:
-            children[comment.parent_comment_id].append(comment)
-    count = 0
-    queue: deque[Comment] = deque([root])
-    seen: set[int] = set()
-    while queue:
-        item = queue.popleft()
-        if item.id in seen:
-            continue
-        seen.add(item.id)
-        if item.id != root.id and item.source == "ai":
-            count += 1
-        queue.extend(children.get(item.id, ()))
-    return count
+    post_id: int,
+    group_key: str | None,
+    part_index: int,
+) -> tuple[Comment, ...]:
+    if not group_key or part_index <= 0:
+        return ()
+    return tuple(
+        db.scalars(
+            select(Comment)
+            .where(
+                Comment.post_id == post_id,
+                Comment.group_key == group_key,
+                Comment.part_index < part_index,
+            )
+            .order_by(Comment.part_index.asc(), Comment.id.asc())
+        ).all()
+    )
 
 
 def _prepare_generation(
@@ -733,6 +755,31 @@ def _prepare_generation(
                 post_id=post.id,
                 persona_user_id=claimed.persona_user_id,
             )
+            previous_parts = _previous_group_comments(
+                db,
+                post_id=post.id,
+                group_key=claimed.comment_group_key,
+                part_index=claimed.part_index,
+            )
+            if claimed.part_index > 0 and len(previous_parts) < claimed.part_index:
+                return _cancel_loaded_job(
+                    db,
+                    job,
+                    error="previous_part_unavailable",
+                    now=now,
+                )
+            if previous_parts:
+                turns = (
+                    *turns,
+                    *(
+                        ThreadTurn(
+                            speaker="self",
+                            content=comment.content,
+                            author_name=persona.nickname,
+                        )
+                        for comment in previous_parts
+                    ),
+                )
             prompt = build_comment_prompt(
                 persona_prompt,
                 post_text,
@@ -742,6 +789,8 @@ def _prepare_generation(
                 max_length=MAX_GENERATED_COMMENT_LENGTH,
                 engagement_direction=job.content_brief,
                 audience_role=job.audience_role,
+                part_index=claimed.part_index,
+                part_count=claimed.part_count,
             )
         elif claimed.job_type == "reply":
             if claimed.target_comment_id is None:
@@ -779,20 +828,36 @@ def _prepare_generation(
                     error="target_comment_unavailable",
                     now=now,
                 )
-            if _count_ai_followups(
-                comments,
-                target_comment_id=target.id,
-            ) >= MAX_AI_REPLY_ROUNDS:
-                return _cancel_loaded_job(
-                    db,
-                    job,
-                    error="reply_round_limit_reached",
-                    now=now,
-                )
             turns = _reply_thread_turns(
                 comments,
                 target_comment_id=target.id,
+                persona_user_id=persona.id,
             )
+            previous_parts = _previous_group_comments(
+                db,
+                post_id=post.id,
+                group_key=claimed.comment_group_key,
+                part_index=claimed.part_index,
+            )
+            if claimed.part_index > 0 and len(previous_parts) < claimed.part_index:
+                return _cancel_loaded_job(
+                    db,
+                    job,
+                    error="previous_part_unavailable",
+                    now=now,
+                )
+            if previous_parts:
+                turns = (
+                    *turns,
+                    *(
+                        ThreadTurn(
+                            speaker="self",
+                            content=comment.content,
+                            author_name=persona.nickname,
+                        )
+                        for comment in previous_parts
+                    ),
+                )
             prompt = build_reply_prompt(
                 persona_prompt,
                 post_text,
@@ -800,6 +865,8 @@ def _prepare_generation(
                 total_image_count=total_image_count,
                 attached_image_count=len(images),
                 max_length=MAX_GENERATED_COMMENT_LENGTH,
+                part_index=claimed.part_index,
+                part_count=claimed.part_count,
             )
         else:
             return _cancel_loaded_job(
@@ -1217,6 +1284,8 @@ def _save_generated_comment(
             post_id=post.id,
             author_id=persona.id,
             parent_comment_id=parent_id,
+            group_key=work.job.comment_group_key,
+            part_index=work.job.part_index,
             reply_to_user_id=owner.id if parent_id is not None else None,
             content=content,
             source="ai",
@@ -1226,17 +1295,18 @@ def _save_generated_comment(
         db.add(comment)
         try:
             db.flush()
-            db.add(
-                Notification(
-                    user_id=owner.id,
-                    actor_user_id=persona.id,
-                    type="reply" if parent_id is not None else "comment",
-                    post_id=post.id,
-                    comment_id=comment.id,
-                    created_at=now,
-                    read_at=None,
+            if work.job.part_index == 0:
+                db.add(
+                    Notification(
+                        user_id=owner.id,
+                        actor_user_id=persona.id,
+                        type="reply" if parent_id is not None else "comment",
+                        post_id=post.id,
+                        comment_id=comment.id,
+                        created_at=now,
+                        read_at=None,
+                    )
                 )
-            )
             job.status = "done"
             job.last_error = None
             job.finished_at = now
@@ -1271,6 +1341,15 @@ async def _process_generation_job(
     assert work is not None
 
     if work.prompt.requires_crisis_response:
+        if work.job.part_index > 0:
+            _set_job_terminal(
+                session_factory,
+                claimed.id,
+                "cancelled",
+                error="crisis_response_single_message",
+                now=now,
+            )
+            return "cancelled"
         content = crisis_support_response()
     elif work.prompt.sensitive_content:
         return _get_or_cancel(

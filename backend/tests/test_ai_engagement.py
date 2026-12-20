@@ -5,6 +5,8 @@ import random
 import unittest
 
 from backend.app.ai.planner import (
+    MAX_COMMENT_PARTS,
+    MAX_MULTIPART_COMMENTS,
     MAX_TOP_LEVEL_COMMENTS,
     MAX_TOP_LEVEL_LIKES,
     PlanParseError,
@@ -124,6 +126,81 @@ class EngagementPlannerTests(unittest.TestCase):
         guardrails = evaluate_post_guardrails(_post("普通的一条朋友圈"))
         with self.assertRaises(PlanParseError):
             parse_engagement_plan("我觉得这条可以随便评一下", guardrails)
+
+    def test_plan_parser_plans_sparse_multipart_comments_with_hard_caps(self) -> None:
+        guardrails = evaluate_post_guardrails(
+            _post(
+                "今天下班路上看见了一场很慢的晚霞，云是橘粉色的，风也刚好，"
+                "站在天桥上看了十分钟，突然觉得这一周也没那么难熬。"
+                "拍了几张照片，虽然手机没拍出肉眼的一半好看，还是想记一下这个瞬间。"
+                "回家的路上还买了一杯热豆浆，走到楼下时天已经暗了，"
+                "路灯亮起来的那一刻，忽然很想把这样普通又安静的一天留久一点。"
+            )
+        )
+        self.assertEqual(guardrails.max_multipart_comments, MAX_MULTIPART_COMMENTS)
+        raw = json.dumps(
+            {
+                "like_count": 8,
+                "comments": [
+                    {
+                        "audience_role": "insider",
+                        "length": "medium",
+                        "topic": "晚霞",
+                        "direction": "先注意晚霞颜色，再补充站在桥上的感受。",
+                        "parts": [
+                            {"length": "short", "direction": "先说橘粉色晚霞很抓眼。"},
+                            {"length": "short", "direction": "补充站了十分钟仍舍不得走。"},
+                            {"length": "medium", "direction": "又说手机没拍出现场的层次。"},
+                            {"length": "short", "direction": "第四段超过硬上限。"},
+                        ],
+                    },
+                    {
+                        "audience_role": "outsider",
+                        "length": "short",
+                        "topic": "通勤",
+                        "direction": "先说下班遇到晚霞很值，再想到一天终于松下来。",
+                        "parts": [
+                            {"length": "short", "direction": "下班能撞见晚霞已经很难得。"},
+                            {"length": "short", "direction": "接着说这一刻像是替一天收了尾。"},
+                        ],
+                    },
+                    {
+                        "audience_role": "insider",
+                        "length": "short",
+                        "topic": "豆浆",
+                        "direction": "聊热豆浆和夜色，但超过整帖多段评论配额后只保留单段。",
+                        "parts": [
+                            {"length": "short", "direction": "热豆浆和晚风听着很搭。"},
+                            {"length": "short", "direction": "又说走到楼下刚好天黑。"},
+                        ],
+                    },
+                    {
+                        "audience_role": "passerby",
+                        "length": "tiny",
+                        "topic": "日常",
+                        "direction": "路人只回两个字。",
+                        "parts": [
+                            {"length": "tiny", "direction": "好看。"},
+                            {"length": "tiny", "direction": "真好看。"},
+                        ],
+                    },
+                ],
+            },
+            ensure_ascii=False,
+        )
+
+        draft = parse_engagement_plan(raw, guardrails)
+        self.assertEqual(len(draft.comments[0].part_directions()), MAX_COMMENT_PARTS)
+        self.assertEqual(len(draft.comments[1].part_directions()), 2)
+        self.assertEqual(len(draft.comments[2].part_directions()), 1)
+        self.assertEqual(len(draft.comments[3].part_directions()), 1)
+        self.assertEqual(
+            sum(
+                len(comment.part_directions()) > 1
+                for comment in draft.comments
+            ),
+            MAX_MULTIPART_COMMENTS,
+        )
 
     def test_parser_keeps_one_insider_and_limits_passerby_to_one(self) -> None:
         guardrails = evaluate_post_guardrails(_post("周末去公园散步，路边的花开了。"))

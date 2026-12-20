@@ -224,6 +224,14 @@ def _migrate_sqlite_comments_phase2() -> None:
                 "REFERENCES comments (id) ON DELETE CASCADE",
             ),
             (
+                "group_key",
+                "ALTER TABLE comments ADD COLUMN group_key VARCHAR(255)",
+            ),
+            (
+                "part_index",
+                "ALTER TABLE comments ADD COLUMN part_index INTEGER NOT NULL DEFAULT 0",
+            ),
+            (
                 "reply_to_user_id",
                 "ALTER TABLE comments ADD COLUMN reply_to_user_id INTEGER "
                 "REFERENCES users (id) ON DELETE SET NULL",
@@ -249,6 +257,10 @@ def _migrate_sqlite_comments_phase2() -> None:
         connection.exec_driver_sql(
             "CREATE INDEX IF NOT EXISTS ix_comments_reply_to_user_id "
             "ON comments (reply_to_user_id)"
+        )
+        connection.exec_driver_sql(
+            "CREATE INDEX IF NOT EXISTS ix_comments_group_key "
+            "ON comments (group_key)"
         )
 
 
@@ -298,10 +310,27 @@ def _migrate_sqlite_ai_engagement_planning_fields() -> None:
                 "audience_role",
                 "ALTER TABLE ai_engagement_jobs ADD COLUMN audience_role VARCHAR(16)",
             ),
+            (
+                "comment_group_key",
+                "ALTER TABLE ai_engagement_jobs ADD COLUMN comment_group_key VARCHAR(255)",
+            ),
+            (
+                "part_index",
+                "ALTER TABLE ai_engagement_jobs ADD COLUMN part_index INTEGER NOT NULL DEFAULT 0",
+            ),
+            (
+                "part_count",
+                "ALTER TABLE ai_engagement_jobs ADD COLUMN part_count INTEGER NOT NULL DEFAULT 1",
+            ),
         )
         for column_name, statement in additions:
             if column_name not in columns:
                 connection.exec_driver_sql(statement)
+        connection.exec_driver_sql(
+            "CREATE INDEX IF NOT EXISTS "
+            "ix_ai_engagement_jobs_comment_group_key "
+            "ON ai_engagement_jobs (comment_group_key)"
+        )
 
 
 def init_db() -> None:

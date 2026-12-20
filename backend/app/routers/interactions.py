@@ -95,6 +95,7 @@ def _get_unread_counts_by_post(
     comment_conditions = [
         Post.author_id == owner_user_id,
         Comment.source == "ai",
+        Comment.part_index == 0,
         Comment.is_read.is_(False),
         ~comment_notification_exists,
     ]
@@ -302,6 +303,7 @@ def get_interactions(
         .where(
             Post.author_id == owner_user_id,
             Comment.source == "ai",
+            Comment.part_index == 0,
         )
     ).all()
     for comment in comments:

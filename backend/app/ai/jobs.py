@@ -2,9 +2,6 @@ from __future__ import annotations
 
 import os
 import random
-from collections import defaultdict, deque
-from dataclasses import dataclass
-from typing import Iterable
 
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session as OrmSession
@@ -20,6 +17,7 @@ from ..models import (
     now_ms,
 )
 from .planner import (
+    MAX_COMMENT_PARTS,
     MAX_TOP_LEVEL_COMMENTS,
     MAX_TOP_LEVEL_LIKES,
     MIN_TOP_LEVEL_COMMENTS,
@@ -27,9 +25,11 @@ from .planner import (
     EngagementPlanDraft,
 )
 
-MAX_AI_REPLY_ROUNDS = 3
 DEFAULT_MIN_DELAY_SECONDS = 10
 DEFAULT_MAX_DELAY_SECONDS = 45
+DEFAULT_MULTI_PART_MIN_DELAY_SECONDS = 3
+DEFAULT_MULTI_PART_MAX_DELAY_SECONDS = 12
+REPLY_PART_COUNT_CHOICES = (1,) * 15 + (2,) * 3 + (3,)
 
 
 def _env_int(name: str, default: int) -> int:
@@ -46,6 +46,29 @@ def _delay_bounds() -> tuple[int, int]:
     if maximum < minimum:
         maximum = minimum
     return minimum, maximum
+
+
+def _multi_part_delay_bounds() -> tuple[int, int]:
+    minimum = _env_int(
+        "AI_MULTI_PART_MIN_DELAY_SECONDS",
+        DEFAULT_MULTI_PART_MIN_DELAY_SECONDS,
+    )
+    maximum = _env_int(
+        "AI_MULTI_PART_MAX_DELAY_SECONDS",
+        DEFAULT_MULTI_PART_MAX_DELAY_SECONDS,
+    )
+    if maximum < minimum:
+        maximum = minimum
+    return minimum, maximum
+
+
+def _next_part_delay_ms(
+    rng: random.Random,
+    *,
+    minimum: int,
+    maximum: int,
+) -> int:
+    return rng.randint(minimum, maximum) * 1000
 
 
 def _profile_delay_bounds(
@@ -143,6 +166,7 @@ def materialize_engagement_plan(
     random_source = rng or random.Random()
     timestamp = now_ms() if now is None else now
     global_minimum, global_maximum = _delay_bounds()
+    part_minimum, part_maximum = _multi_part_delay_bounds()
     proposed: list[AiEngagementJob] = []
     used_nicknames: set[str] = set()
 
@@ -197,21 +221,42 @@ def materialize_engagement_plan(
             global_minimum=global_minimum,
             global_maximum=global_maximum,
         )
-        proposed.append(
-            AiEngagementJob(
-                job_type="comment",
-                persona_user_id=profile.user_id,
-                owner_user_id=owner.id,
-                post_id=post.id,
-                target_comment_id=None,
-                dedupe_key=f"comment:post:{post.id}:persona:{profile.persona_key}",
-                run_after=timestamp + delay_seconds * 1000,
-                status="pending",
-                attempts=0,
-                content_brief=direction.direction,
-                audience_role=direction.audience_role,
+        part_directions = direction.part_directions()
+        group_key = f"comment:post:{post.id}:persona:{profile.persona_key}"
+        run_after = timestamp + delay_seconds * 1000
+        for part_index, part in enumerate(part_directions):
+            if part_index > 0:
+                run_after += _next_part_delay_ms(
+                    random_source,
+                    minimum=part_minimum,
+                    maximum=part_maximum,
+                )
+            dedupe_suffix = (
+                ""
+                if len(part_directions) == 1
+                else f":part:{part_index}"
             )
-        )
+            proposed.append(
+                AiEngagementJob(
+                    job_type="comment",
+                    persona_user_id=profile.user_id,
+                    owner_user_id=owner.id,
+                    post_id=post.id,
+                    target_comment_id=None,
+                    comment_group_key=group_key,
+                    part_index=part_index,
+                    part_count=len(part_directions),
+                    dedupe_key=(
+                        f"comment:post:{post.id}:persona:"
+                        f"{profile.persona_key}{dedupe_suffix}"
+                    ),
+                    run_after=run_after,
+                    status="pending",
+                    attempts=0,
+                    content_brief=part.direction,
+                    audience_role=direction.audience_role,
+                )
+            )
 
     dedupe_keys = [job.dedupe_key for job in proposed]
     existing_keys = set(
@@ -227,7 +272,13 @@ def materialize_engagement_plan(
         db.flush()
 
     plan.like_count = sum(1 for job in jobs if job.job_type == "like")
-    plan.comment_count = sum(1 for job in jobs if job.job_type == "comment")
+    plan.comment_count = len(
+        {
+            job.comment_group_key
+            for job in jobs
+            if job.job_type == "comment" and job.comment_group_key
+        }
+    )
     plan.topic_tags_json = list(draft.topic_tags[:5])
     plan.comment_directions_json = [
         {
@@ -235,6 +286,13 @@ def materialize_engagement_plan(
             "length": direction.length,
             "topic": direction.topic,
             "direction": direction.direction,
+            "parts": [
+                {
+                    "length": part.length,
+                    "direction": part.direction,
+                }
+                for part in direction.part_directions()
+            ],
         }
         for direction in comment_directions
     ]
@@ -278,64 +336,6 @@ def cancel_pending_jobs_for_user(
     return int(result.rowcount or 0) + int(plan_result.rowcount or 0)
 
 
-@dataclass(frozen=True, slots=True)
-class ThreadCommentRow:
-    id: int
-    parent_comment_id: int | None
-    source: str
-    author_id: int
-
-
-def load_thread_rows(db: OrmSession, post_id: int) -> list[ThreadCommentRow]:
-    rows = db.execute(
-        select(
-            Comment.id,
-            Comment.parent_comment_id,
-            Comment.source,
-            Comment.author_id,
-        ).where(Comment.post_id == post_id)
-    ).all()
-    return [
-        ThreadCommentRow(
-            id=int(row[0]),
-            parent_comment_id=int(row[1]) if row[1] is not None else None,
-            source=str(row[2]),
-            author_id=int(row[3]),
-        )
-        for row in rows
-    ]
-
-
-def _thread_root_and_members(
-    rows: Iterable[ThreadCommentRow],
-    comment_id: int,
-) -> tuple[int, set[int]]:
-    by_id = {row.id: row for row in rows}
-    current_id = comment_id
-    visited: set[int] = set()
-    while current_id in by_id and current_id not in visited:
-        visited.add(current_id)
-        parent_id = by_id[current_id].parent_comment_id
-        if parent_id is None or parent_id not in by_id:
-            break
-        current_id = parent_id
-    root_id = current_id
-
-    children: dict[int, list[int]] = defaultdict(list)
-    for row in by_id.values():
-        if row.parent_comment_id is not None:
-            children[row.parent_comment_id].append(row.id)
-    members: set[int] = set()
-    queue: deque[int] = deque([root_id])
-    while queue:
-        member_id = queue.popleft()
-        if member_id in members:
-            continue
-        members.add(member_id)
-        queue.extend(children.get(member_id, ()))
-    return root_id, members
-
-
 def enqueue_reply_job_for_human_comment(
     db: OrmSession,
     *,
@@ -345,8 +345,9 @@ def enqueue_reply_job_for_human_comment(
     owner: User | None = None,
     now: int | None = None,
     rng: random.Random | None = None,
+    part_count: int | None = None,
 ) -> AiEngagementJob | None:
-    """Schedule at most one reply from the AI resident addressed by a human."""
+    """Schedule one logical reply group from the AI resident addressed by a human."""
     if (
         post.id is None
         or human_comment.id is None
@@ -383,51 +384,57 @@ def enqueue_reply_job_for_human_comment(
     if existing_job is not None:
         return None
 
-    rows = load_thread_rows(db, post.id)
-    root_id, member_ids = _thread_root_and_members(rows, human_comment.id)
-    ai_reply_count = sum(
-        1
-        for row in rows
-        if row.id in member_ids
-        and row.id != root_id
-        and row.source == "ai"
-    )
-    in_flight_count = len(
-        db.scalars(
-            select(AiEngagementJob.id).where(
-                AiEngagementJob.post_id == post.id,
-                AiEngagementJob.job_type == "reply",
-                AiEngagementJob.status.in_(("pending", "running")),
-                AiEngagementJob.target_comment_id.in_(member_ids),
-            )
-        ).all()
-    )
-    if ai_reply_count + in_flight_count >= MAX_AI_REPLY_ROUNDS:
-        return None
-
     random_source = rng or random.Random()
     timestamp = now_ms() if now is None else now
     global_minimum, global_maximum = _delay_bounds()
+    part_minimum, part_maximum = _multi_part_delay_bounds()
+    if part_count is None:
+        resolved_part_count = random_source.choice(REPLY_PART_COUNT_CHOICES)
+    else:
+        resolved_part_count = part_count
+    resolved_part_count = min(
+        MAX_COMMENT_PARTS,
+        max(1, int(resolved_part_count)),
+    )
     delay_seconds = _random_delay(
         profile,
         random_source,
         global_minimum=global_minimum,
         global_maximum=global_maximum,
     )
-    job = AiEngagementJob(
-        job_type="reply",
-        persona_user_id=parent_comment.author_id,
-        owner_user_id=owner_user.id,
-        post_id=post.id,
-        target_comment_id=human_comment.id,
-        dedupe_key=dedupe_key,
-        run_after=timestamp + delay_seconds * 1000,
-        status="pending",
-        attempts=0,
-    )
-    db.add(job)
+    group_key = f"reply:human-comment:{human_comment.id}"
+    run_after = timestamp + delay_seconds * 1000
+    first_job: AiEngagementJob | None = None
+    for part_index in range(resolved_part_count):
+        if part_index > 0:
+            run_after += _next_part_delay_ms(
+                random_source,
+                minimum=part_minimum,
+                maximum=part_maximum,
+            )
+        job = AiEngagementJob(
+            job_type="reply",
+            persona_user_id=parent_comment.author_id,
+            owner_user_id=owner_user.id,
+            post_id=post.id,
+            target_comment_id=human_comment.id,
+            comment_group_key=group_key,
+            part_index=part_index,
+            part_count=resolved_part_count,
+            dedupe_key=(
+                dedupe_key
+                if part_index == 0
+                else f"{dedupe_key}:part:{part_index}"
+            ),
+            run_after=run_after,
+            status="pending",
+            attempts=0,
+        )
+        db.add(job)
+        if first_job is None:
+            first_job = job
     db.flush()
-    return job
+    return first_job
 
 
 # Explicit aliases keep the domain-facing names easy to discover.
@@ -435,16 +442,13 @@ enqueue_reply_job = enqueue_reply_job_for_human_comment
 
 
 __all__ = [
-    "MAX_AI_REPLY_ROUNDS",
     "MAX_TOP_LEVEL_COMMENTS",
     "MAX_TOP_LEVEL_LIKES",
     "MIN_TOP_LEVEL_COMMENTS",
     "MIN_TOP_LEVEL_LIKES",
-    "ThreadCommentRow",
     "cancel_pending_jobs_for_user",
     "enqueue_post_engagement_plan",
     "enqueue_reply_job",
     "enqueue_reply_job_for_human_comment",
-    "load_thread_rows",
     "materialize_engagement_plan",
 ]
