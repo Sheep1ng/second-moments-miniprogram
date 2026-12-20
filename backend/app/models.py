@@ -225,6 +225,29 @@ class AiPersonaProfile(Base):
     user: Mapped[User] = relationship(back_populates="ai_persona_profile")
 
 
+class PostGeneratedPersona(Base):
+    """Trace which per-post generated virtual partners belong to a post."""
+
+    __tablename__ = "post_generated_personas"
+    __table_args__ = (
+        Index(
+            "ix_post_generated_personas_persona_user_id",
+            "persona_user_id",
+            unique=True,
+        ),
+    )
+
+    post_id: Mapped[int] = mapped_column(
+        ForeignKey("posts.id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+    persona_user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+    created_at: Mapped[int] = mapped_column(BigInteger, nullable=False, default=now_ms)
+
+
 class Post(Base):
     __tablename__ = "posts"
 
@@ -551,6 +574,63 @@ class AiPostEngagementPlan(Base):
     summary: Mapped[str | None] = mapped_column(Text, nullable=True)
     last_error: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[int] = mapped_column(BigInteger, nullable=False, default=now_ms)
+    finished_at: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+
+
+class StorageCleanupTask(Base):
+    """Durable post-commit cleanup work for files that must not live in a DB transaction."""
+
+    __tablename__ = "storage_cleanup_tasks"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('pending', 'running', 'done', 'failed')",
+            name="ck_storage_cleanup_tasks_status",
+        ),
+        CheckConstraint(
+            "attempts >= 0",
+            name="ck_storage_cleanup_tasks_attempts",
+        ),
+        UniqueConstraint(
+            "post_id",
+            "image_url",
+            name="uq_storage_cleanup_tasks_post_url",
+        ),
+        Index(
+            "ix_storage_cleanup_tasks_status_retry",
+            "status",
+            "next_retry_at",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    post_id: Mapped[int] = mapped_column(Integer, nullable=False, index=True)
+    image_url: Mapped[str] = mapped_column(String(2048), nullable=False)
+    status: Mapped[str] = mapped_column(
+        String(16),
+        nullable=False,
+        default="pending",
+        server_default=text("'pending'"),
+    )
+    attempts: Mapped[int] = mapped_column(
+        Integer,
+        nullable=False,
+        default=0,
+        server_default=text("0"),
+    )
+    next_retry_at: Mapped[int] = mapped_column(
+        BigInteger,
+        nullable=False,
+        default=now_ms,
+        index=True,
+    )
+    last_error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[int] = mapped_column(BigInteger, nullable=False, default=now_ms)
+    updated_at: Mapped[int] = mapped_column(
+        BigInteger,
+        nullable=False,
+        default=now_ms,
+        onupdate=now_ms,
+    )
     finished_at: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
 
 

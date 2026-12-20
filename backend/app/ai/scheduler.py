@@ -29,6 +29,7 @@ from ..models import (
     User,
     now_ms as current_time_ms,
 )
+from ..storage_cleanup import process_pending_storage_cleanup_tasks
 from .jobs import materialize_engagement_plan
 from .planner import (
     CommentDirection,
@@ -1576,6 +1577,7 @@ async def run_ai_scheduler(stop_event: asyncio.Event) -> None:
     poll_seconds = _poll_interval_seconds()
     while not stop_event.is_set():
         try:
+            process_pending_storage_cleanup_tasks(session_factory=SessionLocal)
             await run_due_jobs_once()
         except asyncio.CancelledError:
             raise

@@ -96,7 +96,7 @@ async def upload_image(
         raise APIError(400, "IMAGE_EMPTY", "上传的图片为空")
     if len(payload) > MAX_IMAGE_SIZE_BYTES:
         raise APIError(
-            status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            status.HTTP_413_CONTENT_TOO_LARGE,
             "IMAGE_TOO_LARGE",
             f"图片不能超过 {MAX_IMAGE_SIZE_MB} MB",
         )

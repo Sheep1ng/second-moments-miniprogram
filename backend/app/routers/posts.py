@@ -11,6 +11,7 @@ from sqlalchemy import (
     cast,
     delete,
     distinct,
+    exists,
     func,
     inspect,
     select,
@@ -21,14 +22,18 @@ from ..ai.jobs import (
     enqueue_post_engagement_plan,
     enqueue_reply_job_for_human_comment,
 )
-from ..ai.vision_images import remove_vision_cache_entries
 from ..database import get_db
 from ..errors import APIError
 from ..image_files import InvalidImageError, inspect_image
 from ..models import (
     DEFAULT_AVATAR_URL,
+    AiEngagementJob,
+    AiPersonaProfile,
+    AiPostEngagementPlan,
     Comment,
+    Notification,
     Post,
+    PostGeneratedPersona,
     PostImage,
     PostLike,
     Session as AuthSession,
@@ -48,6 +53,10 @@ from ..schemas import (
     TimelinePostResponse,
 )
 from ..security import get_current_session
+from ..storage_cleanup import (
+    process_pending_storage_cleanup_tasks,
+    record_storage_cleanup_tasks,
+)
 from .interactions import (
     count_unread_interactions,
     get_unread_counts_by_post,
@@ -61,6 +70,7 @@ MAX_POST_CONTENT_LENGTH = 1000
 MAX_POST_IMAGES = 9
 MAX_COMMENT_CONTENT_LENGTH = 500
 POST_DEPENDENT_TABLES = (
+    "post_generated_personas",
     "ai_post_engagement_plans",
     "post_likes",
     "notifications",
@@ -255,7 +265,7 @@ def require_owned_post(
 
 
 def delete_post_dependent_rows(db: OrmSession, post_id: int) -> None:
-    """Clean plans, likes, notifications and AI jobs when those tables exist."""
+    """Clean plans, likes, notifications, persona links and AI jobs."""
     connection = db.connection()
     existing_tables = set(inspect(connection).get_table_names())
     metadata = MetaData()
@@ -268,27 +278,103 @@ def delete_post_dependent_rows(db: OrmSession, post_id: int) -> None:
             db.execute(delete(table).where(table.c.post_id == post_id))
 
 
-def delete_unreferenced_images(db: OrmSession, image_urls: list[str]) -> None:
-    unique_urls = list(dict.fromkeys(url for url in image_urls if url))
-    if not unique_urls:
-        return
+def collect_generated_persona_ids(db: OrmSession, post_id: int) -> set[int]:
+    """Collect all per-post generated personas, including legacy unlinked rows."""
 
-    remaining_urls = set(
+    candidate_ids = set(
         db.scalars(
-            select(PostImage.url).where(PostImage.url.in_(unique_urls))
+            select(PostGeneratedPersona.persona_user_id).where(
+                PostGeneratedPersona.post_id == post_id
+            )
         ).all()
     )
-    for image_url in unique_urls:
-        if image_url in remaining_urls:
-            continue
-        image_path = resolve_uploaded_image(image_url)
-        if image_path is None:
-            continue
-        try:
-            image_path.unlink(missing_ok=True)
-            remove_vision_cache_entries(image_path)
-        except OSError:
-            logger.exception("Failed to delete uploaded image %s", image_path)
+    referenced_queries = (
+        select(AiEngagementJob.persona_user_id)
+        .join(
+            AiPersonaProfile,
+            AiPersonaProfile.user_id == AiEngagementJob.persona_user_id,
+        )
+        .where(
+            AiEngagementJob.post_id == post_id,
+            AiPersonaProfile.persona_key.like("gen-%"),
+        ),
+        select(Comment.author_id)
+        .join(AiPersonaProfile, AiPersonaProfile.user_id == Comment.author_id)
+        .where(
+            Comment.post_id == post_id,
+            AiPersonaProfile.persona_key.like("gen-%"),
+        ),
+        select(PostLike.user_id)
+        .join(AiPersonaProfile, AiPersonaProfile.user_id == PostLike.user_id)
+        .where(
+            PostLike.post_id == post_id,
+            AiPersonaProfile.persona_key.like("gen-%"),
+        ),
+        select(Notification.actor_user_id)
+        .join(
+            AiPersonaProfile,
+            AiPersonaProfile.user_id == Notification.actor_user_id,
+        )
+        .where(
+            Notification.post_id == post_id,
+            AiPersonaProfile.persona_key.like("gen-%"),
+        ),
+    )
+    for statement in referenced_queries:
+        candidate_ids.update(int(value) for value in db.scalars(statement).all())
+    return candidate_ids
+
+
+def delete_unreferenced_generated_personas(
+    db: OrmSession,
+    candidate_ids: set[int],
+) -> int:
+    """Delete only generated AI profiles with no remaining references."""
+
+    if not candidate_ids:
+        return 0
+
+    reference_checks = (
+        exists().where(PostGeneratedPersona.persona_user_id == User.id),
+        exists().where(Comment.author_id == User.id),
+        exists().where(Comment.reply_to_user_id == User.id),
+        exists().where(PostLike.user_id == User.id),
+        exists().where(Notification.actor_user_id == User.id),
+        exists().where(Notification.user_id == User.id),
+        exists().where(AiEngagementJob.persona_user_id == User.id),
+        exists().where(AiEngagementJob.owner_user_id == User.id),
+        exists().where(AiPostEngagementPlan.owner_user_id == User.id),
+        exists().where(Post.author_id == User.id),
+        exists().where(AuthSession.user_id == User.id),
+    )
+    deletable_ids = list(
+        db.scalars(
+            select(User.id)
+            .join(AiPersonaProfile, AiPersonaProfile.user_id == User.id)
+            .where(
+                User.id.in_(sorted(candidate_ids)),
+                User.account_type == "ai",
+                AiPersonaProfile.persona_key.like("gen-%"),
+                *(~check for check in reference_checks),
+            )
+        ).all()
+    )
+    if not deletable_ids:
+        return 0
+
+    db.execute(
+        delete(AiPersonaProfile).where(
+            AiPersonaProfile.user_id.in_(deletable_ids)
+        )
+    )
+    db.execute(
+        delete(User).where(
+            User.id.in_(deletable_ids),
+            User.account_type == "ai",
+        )
+    )
+    db.flush()
+    return len(deletable_ids)
 
 
 @router.get(
@@ -635,7 +721,8 @@ def create_post_comment(
     summary="删除我的朋友圈",
     description=(
         "只允许作者删除自己的朋友圈。"
-        "删除时同步清理图片记录与本地图片文件、评论、点赞、通知和 AI 后续任务记录；"
+        "删除时同步清理图片记录、评论、点赞、通知、AI 任务以及仅属于该帖且无剩余引用的生成型角色；"
+        "文件清理通过同事务写入的持久化任务执行并在失败或重启后重试；"
         "帖子不存在或属于其他账号时统一返回 404。"
     ),
     responses={
@@ -660,6 +747,12 @@ def delete_post(
         raise APIError(404, "POST_NOT_FOUND", "帖子不存在或已被删除")
 
     image_urls = [image.url for image in row.images]
+    generated_persona_ids = collect_generated_persona_ids(db, post_id)
+    cleanup_task_ids = record_storage_cleanup_tasks(
+        db,
+        post_id=post_id,
+        image_urls=image_urls,
+    )
     delete_post_dependent_rows(db, post_id)
     db.execute(delete(Comment).where(Comment.post_id == post_id))
     db.execute(delete(PostImage).where(PostImage.post_id == post_id))
@@ -669,6 +762,26 @@ def delete_post(
             Post.author_id == auth_session.user_id,
         )
     )
+    removed_persona_count = delete_unreferenced_generated_personas(
+        db,
+        generated_persona_ids,
+    )
     db.commit()
-    delete_unreferenced_images(db, image_urls)
+    logger.info(
+        "Deleted post %s and %s unreferenced generated personas",
+        post_id,
+        removed_persona_count,
+    )
+    if cleanup_task_ids:
+        try:
+            process_pending_storage_cleanup_tasks(
+                session_factory=lambda: db,
+                task_ids=cleanup_task_ids,
+            )
+        except Exception:
+            logger.exception(
+                "Immediate storage cleanup after deleting post %s failed; "
+                "durable tasks remain for retry",
+                post_id,
+            )
     return Response(status_code=status.HTTP_204_NO_CONTENT)

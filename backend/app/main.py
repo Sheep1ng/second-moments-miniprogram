@@ -14,11 +14,13 @@ from .routers.posts import router as posts_router
 from .routers.uploads import UPLOAD_DIR
 from .routers.uploads import router as uploads_router
 from .schemas import ErrorResponse, HealthResponse
+from .storage_cleanup import process_pending_storage_cleanup_tasks
 
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     init_db()
+    process_pending_storage_cleanup_tasks()
     stop_event: asyncio.Event | None = None
     scheduler_task: asyncio.Task[None] | None = None
     if scheduler_is_enabled():

@@ -336,6 +336,7 @@ def _migrate_sqlite_ai_engagement_planning_fields() -> None:
 def init_db() -> None:
     from . import models  # noqa: F401
     from .ai_residents import seed_ai_residents
+    from .storage_cleanup import backfill_generated_persona_sources
 
     _migrate_sqlite_users_nickname_uniqueness()
     _migrate_sqlite_users_ai_fields()
@@ -346,4 +347,5 @@ def init_db() -> None:
 
     with Session(bind=engine) as db:
         seed_ai_residents(db)
+        backfill_generated_persona_sources(db)
         db.commit()

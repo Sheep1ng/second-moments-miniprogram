@@ -13,6 +13,7 @@ from ..models import (
     AiPostEngagementPlan,
     Comment,
     Post,
+    PostGeneratedPersona,
     User,
     now_ms,
 )
@@ -169,6 +170,7 @@ def materialize_engagement_plan(
     part_minimum, part_maximum = _multi_part_delay_bounds()
     proposed: list[AiEngagementJob] = []
     used_nicknames: set[str] = set()
+    generated_persona_ids: list[int] = []
 
     for _ in range(min(MAX_TOP_LEVEL_LIKES, max(0, draft.like_count))):
         profile = create_generated_resident(
@@ -177,6 +179,7 @@ def materialize_engagement_plan(
             used_nicknames=used_nicknames,
             length_mode="short",
         )
+        generated_persona_ids.append(profile.user_id)
         delay_seconds = _random_delay(
             profile,
             random_source,
@@ -215,6 +218,7 @@ def materialize_engagement_plan(
             audience_role=direction.audience_role,
             topic_interests=topics,
         )
+        generated_persona_ids.append(profile.user_id)
         delay_seconds = _random_delay(
             profile,
             random_source,
@@ -269,6 +273,28 @@ def materialize_engagement_plan(
     jobs = [job for job in proposed if job.dedupe_key not in existing_keys]
     if jobs:
         db.add_all(jobs)
+        db.flush()
+
+    existing_links = set(
+        db.scalars(
+            select(PostGeneratedPersona.persona_user_id).where(
+                PostGeneratedPersona.post_id == post.id,
+                PostGeneratedPersona.persona_user_id.in_(generated_persona_ids),
+            )
+        ).all()
+    ) if generated_persona_ids else set()
+    link_timestamp = now_ms()
+    for persona_user_id in generated_persona_ids:
+        if persona_user_id in existing_links:
+            continue
+        db.add(
+            PostGeneratedPersona(
+                post_id=post.id,
+                persona_user_id=persona_user_id,
+                created_at=link_timestamp,
+            )
+        )
+    if generated_persona_ids:
         db.flush()
 
     plan.like_count = sum(1 for job in jobs if job.job_type == "like")
