@@ -3,6 +3,7 @@ const session = require('../../utils/session')
 const config = require('../../config')
 const { formatRelativeTime } = require('../../utils/util')
 const { normalizeComments } = require('../../utils/comments')
+const imageCache = require('../../utils/image-cache')
 
 const DEFAULT_COMMENT_PLACEHOLDER = '发表评论：'
 
@@ -194,10 +195,35 @@ Page({
           })
         }
       )
+      const likes = normalizeLikes(post.likes)
+      const authorAvatar = api.resolveAssetUrl(
+        post.author && post.author.avatarUrl
+      )
+      const imageUrls = [authorAvatar]
+      images.forEach(image => {
+        imageUrls.push(image.displayUrl)
+      })
+      likes.forEach(like => {
+        imageUrls.push(like.avatarUrl)
+      })
+      await imageCache.prefetchImageUrls(imageUrls)
+      if (requestId !== this._postRequestId) {
+        return
+      }
+      const localizedImages = images.map(image =>
+        Object.assign({}, image, {
+          displayUrl: imageCache.getPreferredImageUrl(image.displayUrl)
+        })
+      )
+      const localizedLikes = likes.map(like =>
+        Object.assign({}, like, {
+          avatarUrl: imageCache.getPreferredImageUrl(like.avatarUrl)
+        })
+      )
       const likeCount = toNonNegativeCount(post.likeCount)
       const commentCount = toNonNegativeCount(post.commentCount)
       this.setData({
-        likes: normalizeLikes(post.likes),
+        likes: localizedLikes,
         post: Object.assign({}, post, {
           displayTime: formatRelativeTime(post.createdAt),
           likeCount,
@@ -208,10 +234,8 @@ Page({
             commentCount
           ),
           unreadCount: toNonNegativeCount(post.unreadCount),
-          authorAvatar: api.resolveAssetUrl(
-            post.author && post.author.avatarUrl
-          ),
-          images,
+          authorAvatar: imageCache.getPreferredImageUrl(authorAvatar),
+          images: localizedImages,
           isOwner:
             this.data.currentUser &&
             this.data.currentUser.id === post.authorId
@@ -263,8 +287,22 @@ Page({
       if (requestId !== this._commentsRequestId) {
         return
       }
+      const normalizedComments = normalizeComments(rawComments)
+      await imageCache.prefetchImageUrls(
+        normalizedComments.map(comment => comment.authorAvatar)
+      )
+      if (requestId !== this._commentsRequestId) {
+        return
+      }
+      const comments = normalizedComments.map(comment =>
+        Object.assign({}, comment, {
+          authorAvatar: imageCache.getPreferredImageUrl(
+            comment.authorAvatar
+          )
+        })
+      )
       this.setData({
-        comments: normalizeComments(rawComments),
+        comments,
         hasLoadedComments: true
       })
     } catch (error) {
@@ -557,5 +595,9 @@ Page({
   onBackFromMenu() {
     this.setData({ showMoreMenu: false })
     this.onBackToFeed()
+  },
+
+  onImageError(event) {
+    imageCache.logImageError('post-detail', event)
   }
 })

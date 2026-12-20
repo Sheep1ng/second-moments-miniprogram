@@ -71,7 +71,13 @@
           <text class="cover-nickname">{{currentUser.nickname}}</text>
           <text class="cover-tagline">只属于你的朋友圈</text>
         </view>
-        <image class="cover-avatar" src="{{currentUserAvatar}}" mode="aspectFill"></image>
+        <image
+          class="cover-avatar"
+          src="{{currentUserAvatar}}"
+          mode="aspectFill"
+          data-src="{{currentUserAvatar}}"
+          binderror="onImageError"
+        ></image>
       </view>
     </view>
 
@@ -132,7 +138,9 @@
               class="feed-avatar"
               src="{{item.authorAvatar}}"
               mode="aspectFill"
+              data-src="{{item.authorAvatar}}"
               bindtap="onOpenProfile"
+              binderror="onImageError"
             ></image>
 
             <view class="feed-post-main">
@@ -159,7 +167,9 @@
                   mode="aspectFill"
                   data-post-id="{{item.id}}"
                   data-index="0"
+                  data-src="{{item.images[0].displayUrl}}"
                   bindtap="onPreviewImage"
+                  binderror="onImageError"
                 ></image>
               </view>
 
@@ -177,7 +187,9 @@
                   mode="aspectFill"
                   data-post-id="{{item.id}}"
                   data-index="{{imageIndex}}"
+                  data-src="{{image.displayUrl}}"
                   bindtap="onPreviewImage"
+                  binderror="onImageError"
                 ></image>
               </view>
 

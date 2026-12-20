@@ -3,6 +3,7 @@ const session = require('../../utils/session')
 const config = require('../../config')
 const { formatRelativeTime } = require('../../utils/util')
 const { buildCommentThreads } = require('../../utils/comments')
+const imageCache = require('../../utils/image-cache')
 
 function toNonNegativeCount(value, fallback = 0) {
   if (value === undefined || value === null || value === '') {
@@ -43,6 +44,41 @@ function buildSingleImageSize(image) {
     width: Math.min(500, Math.max(300, Math.round(600 * ratio))),
     height: 600
   }
+}
+
+function collectPostImageUrls(post) {
+  const urls = [post.authorAvatar]
+  post.images.forEach(image => {
+    urls.push(image.displayUrl)
+  })
+  post.comments.forEach(thread => {
+    urls.push(thread.authorAvatar)
+    ;(thread.replies || []).forEach(reply => {
+      urls.push(reply.authorAvatar)
+    })
+  })
+  return urls
+}
+
+function localizePostImages(post) {
+  return Object.assign({}, post, {
+    authorAvatar: imageCache.getPreferredImageUrl(post.authorAvatar),
+    images: post.images.map(image =>
+      Object.assign({}, image, {
+        displayUrl: imageCache.getPreferredImageUrl(image.displayUrl)
+      })
+    ),
+    comments: post.comments.map(thread =>
+      Object.assign({}, thread, {
+        authorAvatar: imageCache.getPreferredImageUrl(thread.authorAvatar),
+        replies: (thread.replies || []).map(reply =>
+          Object.assign({}, reply, {
+            authorAvatar: imageCache.getPreferredImageUrl(reply.authorAvatar)
+          })
+        )
+      })
+    )
+  })
 }
 
 function getNavigationMetrics() {
@@ -122,7 +158,9 @@ Page({
     if (this.data.authStatus === 'ready' && sessionUser) {
       this.setData({
         currentUser: sessionUser,
-        currentUserAvatar: api.resolveAssetUrl(sessionUser.avatarUrl)
+        currentUserAvatar: imageCache.getPreferredImageUrl(
+          api.resolveAssetUrl(sessionUser.avatarUrl)
+        )
       })
     }
     if (this.data.authStatus === 'ready' && this.data.hasLoadedPosts) {
@@ -144,12 +182,13 @@ Page({
     try {
       const currentUser = await api.getCurrentUser()
       session.updateUserSummary(currentUser)
+      const currentUserAvatar = await imageCache.resolveImageUrl(
+        api.resolveAssetUrl(currentUser && currentUser.avatarUrl)
+      )
       this.setData({
         authStatus: 'ready',
         currentUser,
-        currentUserAvatar: api.resolveAssetUrl(
-          currentUser && currentUser.avatarUrl
-        )
+        currentUserAvatar
       })
       await this.loadPosts()
     } catch (error) {
@@ -212,16 +251,26 @@ Page({
           )
         })
       })
+      await imageCache.prefetchImageUrls(
+        normalizedPosts.reduce(
+          (urls, post) => urls.concat(collectPostImageUrls(post)),
+          []
+        )
+      )
+      if (requestId !== this._loadRequestId) {
+        return
+      }
+      const localizedPosts = normalizedPosts.map(localizePostImages)
       const responseUnreadCount = Number(
         unreadResult && unreadResult.unreadCount
       )
-      const summedUnreadCount = normalizedPosts.reduce(
+      const summedUnreadCount = localizedPosts.reduce(
         (total, post) => total + post.unreadCount,
         0
       )
 
       this.setData({
-        posts: normalizedPosts,
+        posts: localizedPosts,
         totalUnreadCount:
           Number.isFinite(responseUnreadCount) && responseUnreadCount >= 0
             ? Math.floor(responseUnreadCount)
@@ -340,6 +389,10 @@ Page({
   onOpenProfile() {
     this.setData({ actionMenuPostId: 0 })
     wx.navigateTo({ url: '/pages/profile/profile' })
+  },
+
+  onImageError(event) {
+    imageCache.logImageError('feed', event)
   },
 
   noop() {}

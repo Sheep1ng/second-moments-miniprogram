@@ -40,7 +40,13 @@
 
     <block wx:elif="{{post}}">
       <view class="detail-post {{showMoreMenu ? 'detail-post-menu-open' : ''}}">
-        <image class="detail-avatar" src="{{post.authorAvatar}}" mode="aspectFill"></image>
+        <image
+          class="detail-avatar"
+          src="{{post.authorAvatar}}"
+          mode="aspectFill"
+          data-src="{{post.authorAvatar}}"
+          binderror="onImageError"
+        ></image>
 
         <view class="detail-post-main">
           <text class="detail-nickname">{{post.author.nickname}}</text>
@@ -53,7 +59,9 @@
               src="{{post.images[0].displayUrl}}"
               mode="aspectFill"
               data-index="0"
+              data-src="{{post.images[0].displayUrl}}"
               bindtap="onPreviewImage"
+              binderror="onImageError"
             ></image>
           </view>
 
@@ -68,7 +76,9 @@
               src="{{item.displayUrl}}"
               mode="aspectFill"
               data-index="{{index}}"
+              data-src="{{item.displayUrl}}"
               bindtap="onPreviewImage"
+              binderror="onImageError"
             ></image>
           </view>
 
@@ -114,7 +124,13 @@
           <text class="likes-heart">♡</text>
           <view class="likes-people">
             <view wx:for="{{likes}}" wx:key="id" class="like-person">
-              <image class="like-avatar" src="{{item.avatarUrl}}" mode="aspectFill"></image>
+              <image
+                class="like-avatar"
+                src="{{item.avatarUrl}}"
+                mode="aspectFill"
+                data-src="{{item.avatarUrl}}"
+                binderror="onImageError"
+              ></image>
               <text class="like-name">{{item.nickname}}</text>
             </view>
           </view>
@@ -158,7 +174,13 @@
               data-id="{{item.id}}"
               bindtap="onSelectReply"
             >
-              <image class="comment-avatar" src="{{item.authorAvatar}}" mode="aspectFill"></image>
+              <image
+                class="comment-avatar"
+                src="{{item.authorAvatar}}"
+                mode="aspectFill"
+                data-src="{{item.authorAvatar}}"
+                binderror="onImageError"
+              ></image>
               <view class="comment-main">
                 <view class="comment-head">
                   <view class="comment-names">

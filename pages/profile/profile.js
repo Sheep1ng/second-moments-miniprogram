@@ -1,6 +1,7 @@
 const api = require('../../utils/api')
 const session = require('../../utils/session')
 const config = require('../../config')
+const imageCache = require('../../utils/image-cache')
 
 function padNumber(value) {
   return value < 10 ? `0${value}` : String(value)
@@ -129,6 +130,12 @@ Page({
       if (requestId !== this._profileRequestId) {
         return
       }
+      const avatarUrl = await imageCache.resolveImageUrl(
+        api.resolveAssetUrl(currentUser && currentUser.avatarUrl)
+      )
+      if (requestId !== this._profileRequestId) {
+        return
+      }
       session.updateUserSummary(currentUser)
       const aiEnabled = currentUser.aiEnabled !== false
       this.setData({
@@ -137,9 +144,7 @@ Page({
         currentUser,
         aiEnabled,
         aiStatusText: aiEnabled ? '已开启' : '已关闭',
-        avatarUrl: api.resolveAssetUrl(
-          currentUser && currentUser.avatarUrl
-        )
+        avatarUrl
       })
     } catch (error) {
       if (requestId !== this._profileRequestId || error.isAuthError) {
@@ -174,8 +179,36 @@ Page({
       if (requestId !== this._albumRequestId) {
         return
       }
+      const rawAlbumGroups = buildAlbumGroups(timeline)
+      const imageUrls = []
+      rawAlbumGroups.forEach(group => {
+        group.items.forEach(entry => {
+          entry.images.forEach(image => {
+            imageUrls.push(image.displayUrl)
+          })
+        })
+      })
+      await imageCache.prefetchImageUrls(imageUrls)
+      if (requestId !== this._albumRequestId) {
+        return
+      }
+      const albumGroups = rawAlbumGroups.map(group =>
+        Object.assign({}, group, {
+          items: group.items.map(entry =>
+            Object.assign({}, entry, {
+              images: entry.images.map(image =>
+                Object.assign({}, image, {
+                  displayUrl: imageCache.getPreferredImageUrl(
+                    image.displayUrl
+                  )
+                })
+              )
+            })
+          )
+        })
+      )
       this.setData({
-        albumGroups: buildAlbumGroups(timeline),
+        albumGroups,
         hasLoadedAlbum: true
       })
     } catch (error) {
@@ -325,6 +358,10 @@ Page({
 
   noop() {},
 
+  onImageError(event) {
+    imageCache.logImageError('profile', event)
+  },
+
   onNicknameDraftInput(event) {
     const characters = Array.from(event.detail.value)
     const truncated = characters.length > config.maxNicknameLength
@@ -378,8 +415,8 @@ Page({
       session.updateUserSummary(updatedUser)
       this.setData({
         currentUser: updatedUser,
-        avatarUrl: api.resolveAssetUrl(
-          updatedUser && updatedUser.avatarUrl
+        avatarUrl: imageCache.getPreferredImageUrl(
+          api.resolveAssetUrl(updatedUser && updatedUser.avatarUrl)
         ),
         showNicknameEditor: false,
         nicknameDraft: updatedUser.nickname || '',
