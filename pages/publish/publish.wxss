@@ -95,8 +95,8 @@
 .publish-image-tile,
 .publish-add-image {
   position: relative;
-  width: 188rpx;
-  height: 188rpx;
+  width: 207rpx;
+  height: 207rpx;
   margin: 0;
   flex: none;
   overflow: hidden;

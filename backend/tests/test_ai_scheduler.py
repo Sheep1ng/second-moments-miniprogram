@@ -218,18 +218,25 @@ class SchedulerTests(unittest.IsolatedAsyncioTestCase):
         *,
         content: str = "下班路上看见了一场很慢的晚霞。",
         image_url: str | None = None,
+        image_urls: list[str] | None = None,
     ) -> Post:
         with self.Session() as db:
             owner = db.get(User, self.owner_id)
             post = Post(author_id=owner.id, author=owner, content=content)
-            if image_url is not None:
+            resolved_image_urls = (
+                list(image_urls)
+                if image_urls is not None
+                else ([image_url] if image_url is not None else [])
+            )
+            if resolved_image_urls:
                 post.images = [
                     PostImage(
-                        url=image_url,
+                        url=url,
                         width=1,
                         height=1,
-                        sort_order=0,
+                        sort_order=index,
                     )
+                    for index, url in enumerate(resolved_image_urls)
                 ]
             db.add(post)
             db.flush()
@@ -718,6 +725,74 @@ class SchedulerTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(call["images"]), 1)
         self.assertNotIn(str(Path(temp_dir)), str(call["user"]))
         self.assertIn('"attached_image_count":1', str(call["user"]))
+
+    async def test_vision_model_receives_nine_cached_thumbnails(self) -> None:
+        from PIL import Image
+
+        old_upload_dir = scheduler_module.UPLOAD_DIR
+        old_cache_dir = scheduler_module.VISION_CACHE_DIR
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            upload_dir = root / "uploads"
+            cache_dir = root / "cache"
+            upload_dir.mkdir()
+            source = upload_dir / "photo-0.png"
+            image = Image.effect_noise((2400, 1600), 100).convert("RGB")
+            image.save(source, format="PNG")
+            image.close()
+            self.assertGreater(
+                source.stat().st_size,
+                scheduler_module.MAX_VISION_IMAGE_BYTES,
+            )
+            image_urls = ["/uploads/photo-0.png"]
+            for index in range(1, 10):
+                target = upload_dir / f"photo-{index}.png"
+                os.link(source, target)
+                image_urls.append(f"/uploads/photo-{index}.png")
+
+            scheduler_module.UPLOAD_DIR = upload_dir
+            scheduler_module.VISION_CACHE_DIR = cache_dir
+            try:
+                post = self._create_post(
+                    content="",
+                    image_urls=image_urls,
+                )
+                with self.Session() as db:
+                    job = AiEngagementJob(
+                        job_type="comment",
+                        persona_user_id=self.azhi_id,
+                        owner_user_id=self.owner_id,
+                        post_id=post.id,
+                        dedupe_key="comment:test:nine-vision-images",
+                        run_after=1000,
+                        status="pending",
+                        attempts=0,
+                    )
+                    db.add(job)
+                    db.commit()
+                provider = StyledFakeProvider()
+                result = await run_due_jobs_once(
+                    session_factory=self.Session,
+                    provider=provider,
+                    now=2000,
+                )
+            finally:
+                scheduler_module.UPLOAD_DIR = old_upload_dir
+                scheduler_module.VISION_CACHE_DIR = old_cache_dir
+
+            self.assertEqual(result.done, 1)
+            self.assertEqual(len(provider.calls), 1)
+            images = provider.calls[0]["images"]
+            self.assertEqual(len(images), 9)
+            for attached in images:
+                self.assertEqual(attached.content_type, "image/jpeg")
+                self.assertTrue(attached.data.startswith(b"\xff\xd8\xff"))
+                self.assertLessEqual(
+                    len(attached.data),
+                    scheduler_module.MAX_VISION_IMAGE_BYTES,
+                )
+            self.assertIn('"attached_image_count":9', str(provider.calls[0]["user"]))
+            self.assertEqual(len(list(cache_dir.iterdir())), 9)
 
     def test_unlimited_reply_jobs_and_single_target_persona(self) -> None:
         post = self._create_post()

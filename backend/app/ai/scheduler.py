@@ -16,7 +16,6 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session as OrmSession, joinedload, selectinload
 
 from ..database import BACKEND_DIR, SessionLocal
-from ..image_files import InvalidImageError, inspect_image
 from ..models import (
     AiEngagementJob,
     AiModelUsage,
@@ -49,6 +48,8 @@ from .prompts import (
     build_reply_prompt,
 )
 from .provider import (
+    MAX_PROVIDER_IMAGE_BYTES,
+    MAX_PROVIDER_IMAGES,
     LlmConfig,
     LlmError,
     LlmImage,
@@ -59,12 +60,13 @@ from .safety import (
     crisis_support_response,
     validate_generated_content,
 )
+from .vision_images import VISION_CACHE_DIR, prepare_vision_image
 
 logger = logging.getLogger(__name__)
 
 UPLOAD_DIR = BACKEND_DIR / "uploads"
-MAX_VISION_IMAGES = 3
-MAX_VISION_IMAGE_BYTES = 2 * 1024 * 1024
+MAX_VISION_IMAGES = MAX_PROVIDER_IMAGES
+MAX_VISION_IMAGE_BYTES = MAX_PROVIDER_IMAGE_BYTES
 DEFAULT_DAILY_MODEL_CALL_LIMIT = 300
 DEFAULT_POST_MODEL_CALL_LIMIT = 40
 MAX_JOB_ATTEMPTS = 3
@@ -183,22 +185,17 @@ def _load_vision_images(images: Sequence[PostImage]) -> tuple[LlmImage, ...]:
         path = _resolve_uploaded_image(image.url)
         if path is None:
             continue
-        try:
-            if path.stat().st_size > MAX_VISION_IMAGE_BYTES:
-                continue
-            payload = path.read_bytes()
-        except OSError:
-            continue
-        if not payload or len(payload) > MAX_VISION_IMAGE_BYTES:
-            continue
-        try:
-            metadata = inspect_image(payload)
-        except InvalidImageError:
+        prepared = prepare_vision_image(
+            path,
+            cache_dir=VISION_CACHE_DIR,
+            max_bytes=MAX_VISION_IMAGE_BYTES,
+        )
+        if prepared is None:
             continue
         loaded.append(
             LlmImage(
-                data=payload,
-                content_type=metadata.content_type,
+                data=prepared.data,
+                content_type=prepared.content_type,
             )
         )
     return tuple(loaded)

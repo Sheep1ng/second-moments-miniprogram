@@ -21,6 +21,7 @@ from ..ai.jobs import (
     enqueue_post_engagement_plan,
     enqueue_reply_job_for_human_comment,
 )
+from ..ai.vision_images import remove_vision_cache_entries
 from ..database import get_db
 from ..errors import APIError
 from ..image_files import InvalidImageError, inspect_image
@@ -57,7 +58,7 @@ router = APIRouter(prefix="/api/me", tags=["posts"])
 logger = logging.getLogger(__name__)
 
 MAX_POST_CONTENT_LENGTH = 1000
-MAX_POST_IMAGES = 3
+MAX_POST_IMAGES = 9
 MAX_COMMENT_CONTENT_LENGTH = 500
 POST_DEPENDENT_TABLES = (
     "ai_post_engagement_plans",
@@ -285,6 +286,7 @@ def delete_unreferenced_images(db: OrmSession, image_urls: list[str]) -> None:
             continue
         try:
             image_path.unlink(missing_ok=True)
+            remove_vision_cache_entries(image_path)
         except OSError:
             logger.exception("Failed to delete uploaded image %s", image_path)
 
@@ -345,7 +347,8 @@ def get_timeline(
     status_code=status.HTTP_201_CREATED,
     summary="发布到我的朋友圈",
     description=(
-        "正文去除首尾空白后最多 1000 个字符，最多附带 3 张已上传图片；"
+        f"正文去除首尾空白后最多 {MAX_POST_CONTENT_LENGTH} 个字符，"
+        f"最多附带 {MAX_POST_IMAGES} 张已上传图片；"
         "正文和图片至少要有一项。"
         "作者身份只从当前 Bearer Token 对应的用户中获取。"
     ),

@@ -220,6 +220,54 @@ class ProviderTests(unittest.IsolatedAsyncioTestCase):
             content[1]["image_url"]["url"].startswith("data:image/png;base64,")
         )
 
+    async def test_vision_request_accepts_nine_images_and_rejects_ten(self) -> None:
+        captured: list[httpx.Request] = []
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            captured.append(request)
+            return _completion("九张图都看到了。")
+
+        png = base64.b64decode(
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Wl2nGQAAAAASUVORK5CYII="
+        )
+        provider = LlmProvider(
+            LlmConfig(
+                base_url="https://models.example/v1",
+                model="text-model",
+                vision_model="vision-model",
+            ),
+            transport=httpx.MockTransport(handler),
+        )
+        nine_images = tuple(
+            LlmImage(png, "image/png")
+            for _index in range(9)
+        )
+        try:
+            result = await provider.generate(
+                "system",
+                "user",
+                images=nine_images,
+            )
+            with self.assertRaises(LlmError) as caught:
+                await provider.generate(
+                    "system",
+                    "user",
+                    images=nine_images + (LlmImage(png, "image/png"),),
+                )
+        finally:
+            await provider.aclose()
+
+        self.assertEqual(result, "九张图都看到了。")
+        self.assertEqual(caught.exception.code, "too_many_images")
+        self.assertEqual(len(captured), 1)
+        payload = json.loads(captured[0].content)
+        content = payload["messages"][1]["content"]
+        image_parts = [
+            part for part in content
+            if part["type"] == "image_url"
+        ]
+        self.assertEqual(len(image_parts), 9)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -69,7 +69,9 @@
 }
 
 .detail-image-grid {
+  width: 100%;
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-start;
   gap: 8rpx;
   margin-top: 18rpx;
@@ -87,6 +89,10 @@
 .detail-image-grid-2 .detail-grid-image {
   width: 224rpx;
   height: 224rpx;
+}
+
+.detail-image-grid-4 {
+  width: 376rpx;
 }
 
 .detail-meta {

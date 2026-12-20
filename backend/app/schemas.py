@@ -206,7 +206,7 @@ class PostCreateRequest(BaseModel):
     )
     images: list[PostImageCreateRequest] = Field(
         default_factory=list,
-        description="按展示顺序提交的上传图片，最多 3 张。",
+        description="按展示顺序提交的上传图片，最多 9 张。",
     )
 
 

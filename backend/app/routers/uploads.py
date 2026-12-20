@@ -21,7 +21,8 @@ from ..security import get_current_session
 UPLOAD_DIR = BACKEND_DIR / "uploads"
 UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
 
-MAX_IMAGE_SIZE_BYTES = 5 * 1024 * 1024
+MAX_IMAGE_SIZE_MB = 10
+MAX_IMAGE_SIZE_BYTES = MAX_IMAGE_SIZE_MB * 1024 * 1024
 GENERIC_BINARY_CONTENT_TYPE = "application/octet-stream"
 JPEG_ALIAS_CONTENT_TYPE = "image/jpg"
 
@@ -60,7 +61,7 @@ def resolve_uploaded_image(url: str) -> Path | None:
     summary="上传帖子图片",
     description=(
         "接收 multipart/form-data 中名为 file 的图片。"
-        "服务端生成随机文件名，并校验 5 MB 大小上限和实际图片格式。"
+        f"服务端生成随机文件名，并校验 {MAX_IMAGE_SIZE_MB} MB 大小上限和实际图片格式。"
     ),
     responses={
         400: {"model": ErrorResponse, "description": "文件为空"},
@@ -97,7 +98,7 @@ async def upload_image(
         raise APIError(
             status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
             "IMAGE_TOO_LARGE",
-            "图片不能超过 5 MB",
+            f"图片不能超过 {MAX_IMAGE_SIZE_MB} MB",
         )
 
     try:

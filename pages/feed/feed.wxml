@@ -301,6 +301,17 @@
     </view>
 
     <view
+      class="publish-fab"
+      hover-class="publish-fab-hover"
+      hover-stay-time="80"
+      aria-role="button"
+      aria-label="发朋友圈"
+      bindtap="onOpenPublish"
+    >
+      <view class="publish-fab-plus"></view>
+    </view>
+
+    <view
       wx:if="{{actionMenuPostId}}"
       class="action-menu-mask"
       catchtap="onCloseActionMenu"

@@ -24,6 +24,7 @@ dist/
 backend/.venv/
 backend/data/*.db
 backend/data/*.db-*
+backend/data/ai_vision_cache/
 backend/uploads/
 backend/__pycache__/
 backend/**/__pycache__/
