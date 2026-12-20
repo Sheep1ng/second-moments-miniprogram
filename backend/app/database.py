@@ -252,8 +252,8 @@ def _migrate_sqlite_comments_phase2() -> None:
         )
 
 
-def _ensure_sqlite_ai_nickname_uniqueness() -> None:
-    """Keep AI nicknames unique without reserving them from human accounts."""
+def _migrate_sqlite_ai_nickname_index() -> None:
+    """Allow display-name reuse across posts while keeping a lookup index."""
     if engine.dialect.name != "sqlite":
         return
 
@@ -264,11 +264,44 @@ def _ensure_sqlite_ai_nickname_uniqueness() -> None:
         if table_exists is None:
             return
         connection.exec_driver_sql(
-            "CREATE UNIQUE INDEX IF NOT EXISTS "
-            "uq_users_ai_nickname_normalized "
+            "DROP INDEX IF EXISTS uq_users_ai_nickname_normalized"
+        )
+        connection.exec_driver_sql(
+            "CREATE INDEX IF NOT EXISTS "
+            "ix_users_ai_nickname_normalized "
             "ON users (nickname_normalized) "
             "WHERE account_type = 'ai'"
         )
+
+
+def _migrate_sqlite_ai_engagement_planning_fields() -> None:
+    """Add optional model-planning fields to existing engagement jobs."""
+    if engine.dialect.name != "sqlite":
+        return
+
+    with engine.begin() as connection:
+        table_exists = connection.exec_driver_sql(
+            "SELECT 1 FROM sqlite_master WHERE type = 'table' "
+            "AND name = 'ai_engagement_jobs'"
+        ).first()
+        if table_exists is None:
+            return
+        columns = {
+            str(row[1])
+            for row in connection.exec_driver_sql(
+                "PRAGMA table_info('ai_engagement_jobs')"
+            ).fetchall()
+        }
+        additions = (
+            ("content_brief", "ALTER TABLE ai_engagement_jobs ADD COLUMN content_brief TEXT"),
+            (
+                "audience_role",
+                "ALTER TABLE ai_engagement_jobs ADD COLUMN audience_role VARCHAR(16)",
+            ),
+        )
+        for column_name, statement in additions:
+            if column_name not in columns:
+                connection.exec_driver_sql(statement)
 
 
 def init_db() -> None:
@@ -278,8 +311,9 @@ def init_db() -> None:
     _migrate_sqlite_users_nickname_uniqueness()
     _migrate_sqlite_users_ai_fields()
     _migrate_sqlite_comments_phase2()
+    _migrate_sqlite_ai_engagement_planning_fields()
     Base.metadata.create_all(bind=engine)
-    _ensure_sqlite_ai_nickname_uniqueness()
+    _migrate_sqlite_ai_nickname_index()
 
     with Session(bind=engine) as db:
         seed_ai_residents(db)

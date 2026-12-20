@@ -7,20 +7,26 @@ from dataclasses import dataclass
 from typing import Iterable
 
 from sqlalchemy import select, update
-from sqlalchemy.orm import Session as OrmSession, joinedload
+from sqlalchemy.orm import Session as OrmSession
 
+from ..ai_residents import create_generated_resident
 from ..models import (
     AiEngagementJob,
     AiPersonaProfile,
+    AiPostEngagementPlan,
     Comment,
     Post,
     User,
     now_ms,
 )
-from .provider import LlmConfig
+from .planner import (
+    MAX_TOP_LEVEL_COMMENTS,
+    MAX_TOP_LEVEL_LIKES,
+    MIN_TOP_LEVEL_COMMENTS,
+    MIN_TOP_LEVEL_LIKES,
+    EngagementPlanDraft,
+)
 
-MAX_TOP_LEVEL_LIKES = 3
-MAX_TOP_LEVEL_COMMENTS = 2
 MAX_AI_REPLY_ROUNDS = 3
 DEFAULT_MIN_DELAY_SECONDS = 10
 DEFAULT_MAX_DELAY_SECONDS = 45
@@ -69,50 +75,14 @@ def _random_delay(
     return rng.randint(minimum, maximum)
 
 
-def _eligible_profiles(db: OrmSession) -> list[AiPersonaProfile]:
-    profiles = db.scalars(
-        select(AiPersonaProfile)
-        .join(AiPersonaProfile.user)
-        .options(joinedload(AiPersonaProfile.user))
-        .where(
-            AiPersonaProfile.enabled.is_(True),
-            User.account_type == "ai",
-            User.ai_enabled.is_(True),
-        )
-    ).all()
-    return sorted(profiles, key=lambda profile: profile.persona_key)
-
-
-def _weighted_sample(
-    profiles: list[AiPersonaProfile],
-    *,
-    weights: dict[str, float],
-    count: int,
-    rng: random.Random,
-) -> list[AiPersonaProfile]:
-    pool = list(profiles)
-    selected: list[AiPersonaProfile] = []
-    for _ in range(min(count, len(pool))):
-        available_weights = [
-            max(0.01, float(weights.get(profile.persona_key, 0.1)))
-            for profile in pool
-        ]
-        chosen = rng.choices(pool, weights=available_weights, k=1)[0]
-        selected.append(chosen)
-        pool.remove(chosen)
-    return selected
-
-
-def enqueue_post_engagement_jobs(
+def enqueue_post_engagement_plan(
     db: OrmSession,
     *,
     post: Post,
     owner: User | None = None,
     now: int | None = None,
-    rng: random.Random | None = None,
-    vision_enabled: bool | None = None,
-) -> list[AiEngagementJob]:
-    """Create delayed, deduplicated jobs without making any synchronous model call."""
+) -> AiPostEngagementPlan | None:
+    """Create one deferred model-planning task for a newly published post."""
     owner_user = owner or db.get(User, post.author_id)
     if (
         post.id is None
@@ -121,57 +91,68 @@ def enqueue_post_engagement_jobs(
         or post.author_id != owner_user.id
         or not owner_user.ai_enabled
     ):
-        return []
+        return None
 
-    profiles = _eligible_profiles(db)
-    if not profiles:
-        return []
+    existing_plan = db.scalar(
+        select(AiPostEngagementPlan.id)
+        .where(AiPostEngagementPlan.post_id == post.id)
+        .limit(1)
+    )
+    existing_jobs = db.scalar(
+        select(AiEngagementJob.id)
+        .where(
+            AiEngagementJob.post_id == post.id,
+            AiEngagementJob.job_type.in_(("like", "comment")),
+        )
+        .limit(1)
+    )
+    if existing_plan is not None or existing_jobs is not None:
+        return None
 
+    plan = AiPostEngagementPlan(
+        post_id=post.id,
+        owner_user_id=owner_user.id,
+        status="pending",
+        run_after=now_ms() if now is None else now,
+        attempts=0,
+        like_count=0,
+        comment_count=0,
+        topic_tags_json=[],
+        comment_directions_json=[],
+        summary=None,
+    )
+    db.add(plan)
+    db.flush()
+    return plan
+
+
+def materialize_engagement_plan(
+    db: OrmSession,
+    *,
+    plan: AiPostEngagementPlan,
+    draft: EngagementPlanDraft,
+    post: Post,
+    owner: User,
+    now: int | None = None,
+    rng: random.Random | None = None,
+) -> list[AiEngagementJob]:
+    """Turn a model-approved outline into delayed like/comment jobs."""
+
+    if post.id is None or post.id != plan.post_id or post.author_id != owner.id:
+        return []
     random_source = rng or random.Random()
     timestamp = now_ms() if now is None else now
-    content = (post.content or "").strip()
-    image_count = len(post.images)
-    if vision_enabled is None:
-        vision_enabled = LlmConfig.from_env().vision_enabled
-    allow_comments = bool(content) or vision_enabled
-
-    like_total = random_source.randint(
-        1,
-        min(MAX_TOP_LEVEL_LIKES, len(profiles)),
-    )
-    remaining_after_likes = len(profiles) - like_total
-    comment_total = 0
-    if allow_comments and remaining_after_likes > 0:
-        comment_total = random_source.randint(
-            1,
-            min(MAX_TOP_LEVEL_COMMENTS, remaining_after_likes),
-        )
-
-    selected_likes = _weighted_sample(
-        profiles,
-        weights={
-            profile.persona_key: profile.like_probability for profile in profiles
-        },
-        count=like_total,
-        rng=random_source,
-    )
-    like_keys = {profile.persona_key for profile in selected_likes}
-    remaining_profiles = [
-        profile for profile in profiles if profile.persona_key not in like_keys
-    ]
-    selected_comments = _weighted_sample(
-        remaining_profiles,
-        weights={
-            profile.persona_key: profile.comment_probability
-            for profile in remaining_profiles
-        },
-        count=comment_total,
-        rng=random_source,
-    )
-
     global_minimum, global_maximum = _delay_bounds()
     proposed: list[AiEngagementJob] = []
-    for profile in selected_likes:
+    used_nicknames: set[str] = set()
+
+    for _ in range(min(MAX_TOP_LEVEL_LIKES, max(0, draft.like_count))):
+        profile = create_generated_resident(
+            db,
+            random_source,
+            used_nicknames=used_nicknames,
+            length_mode="short",
+        )
         delay_seconds = _random_delay(
             profile,
             random_source,
@@ -182,7 +163,7 @@ def enqueue_post_engagement_jobs(
             AiEngagementJob(
                 job_type="like",
                 persona_user_id=profile.user_id,
-                owner_user_id=owner_user.id,
+                owner_user_id=owner.id,
                 post_id=post.id,
                 target_comment_id=None,
                 dedupe_key=f"like:post:{post.id}:persona:{profile.persona_key}",
@@ -192,7 +173,24 @@ def enqueue_post_engagement_jobs(
             )
         )
 
-    for profile in selected_comments:
+    comment_directions = draft.comments[:MAX_TOP_LEVEL_COMMENTS]
+    topic_tags = tuple(draft.topic_tags[:2])
+    for direction in comment_directions:
+        topics = tuple(
+            dict.fromkeys(
+                item.strip()
+                for item in (direction.topic, *topic_tags)
+                if item.strip()
+            )
+        )[:2]
+        profile = create_generated_resident(
+            db,
+            random_source,
+            used_nicknames=used_nicknames,
+            length_mode=direction.length,
+            audience_role=direction.audience_role,
+            topic_interests=topics,
+        )
         delay_seconds = _random_delay(
             profile,
             random_source,
@@ -203,13 +201,15 @@ def enqueue_post_engagement_jobs(
             AiEngagementJob(
                 job_type="comment",
                 persona_user_id=profile.user_id,
-                owner_user_id=owner_user.id,
+                owner_user_id=owner.id,
                 post_id=post.id,
                 target_comment_id=None,
                 dedupe_key=f"comment:post:{post.id}:persona:{profile.persona_key}",
                 run_after=timestamp + delay_seconds * 1000,
                 status="pending",
                 attempts=0,
+                content_brief=direction.direction,
+                audience_role=direction.audience_role,
             )
         )
 
@@ -225,6 +225,21 @@ def enqueue_post_engagement_jobs(
     if jobs:
         db.add_all(jobs)
         db.flush()
+
+    plan.like_count = sum(1 for job in jobs if job.job_type == "like")
+    plan.comment_count = sum(1 for job in jobs if job.job_type == "comment")
+    plan.topic_tags_json = list(draft.topic_tags[:5])
+    plan.comment_directions_json = [
+        {
+            "audience_role": direction.audience_role,
+            "length": direction.length,
+            "topic": direction.topic,
+            "direction": direction.direction,
+        }
+        for direction in comment_directions
+    ]
+    plan.summary = draft.summary[:500] if draft.summary else None
+    db.flush()
     return jobs
 
 
@@ -235,6 +250,7 @@ def cancel_pending_jobs_for_user(
     now: int | None = None,
 ) -> int:
     """Cancel pending work when a user turns AI engagement off."""
+    timestamp = now_ms() if now is None else now
     result = db.execute(
         update(AiEngagementJob)
         .where(
@@ -244,10 +260,22 @@ def cancel_pending_jobs_for_user(
         .values(
             status="cancelled",
             last_error="ai_interaction_disabled",
-            finished_at=now_ms() if now is None else now,
+            finished_at=timestamp,
         )
     )
-    return int(result.rowcount or 0)
+    plan_result = db.execute(
+        update(AiPostEngagementPlan)
+        .where(
+            AiPostEngagementPlan.owner_user_id == owner_user_id,
+            AiPostEngagementPlan.status == "pending",
+        )
+        .values(
+            status="cancelled",
+            last_error="ai_interaction_disabled",
+            finished_at=timestamp,
+        )
+    )
+    return int(result.rowcount or 0) + int(plan_result.rowcount or 0)
 
 
 @dataclass(frozen=True, slots=True)
@@ -410,10 +438,13 @@ __all__ = [
     "MAX_AI_REPLY_ROUNDS",
     "MAX_TOP_LEVEL_COMMENTS",
     "MAX_TOP_LEVEL_LIKES",
+    "MIN_TOP_LEVEL_COMMENTS",
+    "MIN_TOP_LEVEL_LIKES",
     "ThreadCommentRow",
     "cancel_pending_jobs_for_user",
-    "enqueue_post_engagement_jobs",
+    "enqueue_post_engagement_plan",
     "enqueue_reply_job",
     "enqueue_reply_job_for_human_comment",
     "load_thread_rows",
+    "materialize_engagement_plan",
 ]

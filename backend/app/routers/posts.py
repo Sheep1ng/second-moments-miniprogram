@@ -8,7 +8,7 @@ from sqlalchemy import MetaData, Table, delete, func, inspect, select
 from sqlalchemy.orm import Session as OrmSession, joinedload, selectinload
 
 from ..ai.jobs import (
-    enqueue_post_engagement_jobs,
+    enqueue_post_engagement_plan,
     enqueue_reply_job_for_human_comment,
 )
 from ..database import get_db
@@ -50,6 +50,7 @@ MAX_POST_CONTENT_LENGTH = 1000
 MAX_POST_IMAGES = 3
 MAX_COMMENT_CONTENT_LENGTH = 500
 POST_DEPENDENT_TABLES = (
+    "ai_post_engagement_plans",
     "post_likes",
     "notifications",
     "ai_engagement_jobs",
@@ -237,7 +238,7 @@ def require_owned_post(
 
 
 def delete_post_dependent_rows(db: OrmSession, post_id: int) -> None:
-    """Clean likes, notifications and AI jobs when those tables exist."""
+    """Clean plans, likes, notifications and AI jobs when those tables exist."""
     connection = db.connection()
     existing_tables = set(inspect(connection).get_table_names())
     metadata = MetaData()
@@ -406,7 +407,7 @@ def create_post(
     db.flush()
     try:
         with db.begin_nested():
-            enqueue_post_engagement_jobs(
+            enqueue_post_engagement_plan(
                 db,
                 post=post,
                 owner=auth_session.user,
@@ -414,7 +415,7 @@ def create_post(
     except Exception as error:
         # AI scheduling/cost configuration must never make publishing fail.
         logger.warning(
-            "Failed to enqueue AI jobs for post %s (%s)",
+            "Failed to enqueue AI engagement plan for post %s (%s)",
             post.id,
             type(error).__name__,
         )

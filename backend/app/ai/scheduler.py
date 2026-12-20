@@ -3,6 +3,9 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
+import random
+import re
+import unicodedata
 from collections import defaultdict, deque
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
@@ -19,6 +22,7 @@ from ..models import (
     AiEngagementJob,
     AiModelUsage,
     AiPersonaProfile,
+    AiPostEngagementPlan,
     Comment,
     Notification,
     Post,
@@ -27,12 +31,22 @@ from ..models import (
     User,
     now_ms as current_time_ms,
 )
-from .jobs import MAX_AI_REPLY_ROUNDS
-from .personas import get_persona_prompt
+from .jobs import MAX_AI_REPLY_ROUNDS, materialize_engagement_plan
+from .planner import (
+    CommentDirection,
+    EngagementGuardrails,
+    EngagementPlanDraft,
+    PlanParseError,
+    evaluate_post_guardrails,
+    fallback_engagement_plan,
+    parse_engagement_plan,
+)
+from .personas import get_persona_prompt_for_profile
 from .prompts import (
     PromptBundle,
     ThreadTurn,
     build_comment_prompt,
+    build_plan_prompt,
     build_reply_prompt,
 )
 from .provider import (
@@ -52,12 +66,16 @@ logger = logging.getLogger(__name__)
 UPLOAD_DIR = BACKEND_DIR / "uploads"
 MAX_VISION_IMAGES = 3
 MAX_VISION_IMAGE_BYTES = 2 * 1024 * 1024
-DEFAULT_DAILY_MODEL_CALL_LIMIT = 30
-DEFAULT_POST_MODEL_CALL_LIMIT = 6
+DEFAULT_DAILY_MODEL_CALL_LIMIT = 120
+DEFAULT_POST_MODEL_CALL_LIMIT = 24
 MAX_JOB_ATTEMPTS = 3
 SCHEDULER_BATCH_SIZE = 20
 SHANGHAI_OFFSET_MS = 8 * 60 * 60 * 1000
 DAY_MS = 24 * 60 * 60 * 1000
+_UNKNOWN_WORK_NAME_RE = re.compile(
+    r"(?:番名|作品名|片名).{0,6}(?:认不出|没认出|不知道|不认得)"
+    r"|(?:认不出|没认出|不知道|不认得).{0,6}(?:番名|作品名|片名)"
+)
 
 SessionFactory = Callable[[], OrmSession]
 
@@ -86,6 +104,23 @@ class ClaimedJob:
 
 
 @dataclass(frozen=True, slots=True)
+class ClaimedPlan:
+    id: int
+    owner_user_id: int
+    post_id: int
+
+
+@dataclass(frozen=True, slots=True)
+class PlanWork:
+    plan: ClaimedPlan
+    guardrails: EngagementGuardrails
+    prompt: PromptBundle | None
+    images: tuple[LlmImage, ...]
+    deterministic_draft: EngagementPlanDraft | None = None
+    diagnostic: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
 class GenerationWork:
     job: ClaimedJob
     nickname: str
@@ -100,6 +135,8 @@ class SchedulerRunResult:
     failed: int = 0
     cancelled: int = 0
     skipped: int = 0
+    plans: int = 0
+    plan_failures: int = 0
 
     def record(self, status: str) -> None:
         self.processed += 1
@@ -220,6 +257,53 @@ def _claim_next_due_job(
     return None
 
 
+def _claim_next_due_plan(
+    session_factory: SessionFactory,
+    *,
+    now: int,
+) -> ClaimedPlan | None:
+    with session_factory() as db:
+        rows = db.execute(
+            select(
+                AiPostEngagementPlan.id,
+                AiPostEngagementPlan.owner_user_id,
+                AiPostEngagementPlan.post_id,
+            )
+            .where(
+                AiPostEngagementPlan.status == "pending",
+                AiPostEngagementPlan.run_after <= now,
+                AiPostEngagementPlan.attempts < MAX_JOB_ATTEMPTS,
+            )
+            .order_by(
+                AiPostEngagementPlan.run_after.asc(),
+                AiPostEngagementPlan.id.asc(),
+            )
+            .limit(5)
+        ).all()
+        for row in rows:
+            result = db.execute(
+                update(AiPostEngagementPlan)
+                .where(
+                    AiPostEngagementPlan.id == row[0],
+                    AiPostEngagementPlan.status == "pending",
+                    AiPostEngagementPlan.run_after <= now,
+                )
+                .values(
+                    status="running",
+                    attempts=AiPostEngagementPlan.attempts + 1,
+                )
+            )
+            if result.rowcount == 1:
+                db.commit()
+                return ClaimedPlan(
+                    id=int(row[0]),
+                    owner_user_id=int(row[1]),
+                    post_id=int(row[2]),
+                )
+        db.commit()
+    return None
+
+
 def _set_job_terminal(
     session_factory: SessionFactory,
     job_id: int,
@@ -239,6 +323,25 @@ def _set_job_terminal(
         return True
 
 
+def _set_plan_terminal(
+    session_factory: SessionFactory,
+    plan_id: int,
+    status: str,
+    *,
+    error: str | None,
+    now: int,
+) -> bool:
+    with session_factory() as db:
+        plan = db.get(AiPostEngagementPlan, plan_id)
+        if plan is None or plan.status != "running":
+            return False
+        plan.status = status
+        plan.last_error = error[:255] if error else None
+        plan.finished_at = now
+        db.commit()
+        return True
+
+
 def _requeue_interrupted_job(
     session_factory: SessionFactory,
     job_id: int,
@@ -254,6 +357,24 @@ def _requeue_interrupted_job(
         job.run_after = now + 1000
         job.last_error = "interrupted"
         job.finished_at = None
+        db.commit()
+
+
+def _requeue_interrupted_plan(
+    session_factory: SessionFactory,
+    plan_id: int,
+    *,
+    now: int,
+) -> None:
+    with session_factory() as db:
+        plan = db.get(AiPostEngagementPlan, plan_id)
+        if plan is None or plan.status != "running":
+            return
+        plan.status = "pending"
+        plan.attempts = max(0, int(plan.attempts) - 1)
+        plan.run_after = now + 1000
+        plan.last_error = "interrupted"
+        plan.finished_at = None
         db.commit()
 
 
@@ -456,12 +577,13 @@ def _recent_top_level_turns(
             Comment.author_id != persona_user_id,
         )
         .order_by(Comment.created_at.desc(), Comment.id.desc())
-        .limit(4)
+        .limit(8)
     ).all()
     return tuple(
         ThreadTurn(
             speaker="ai" if comment.author.account_type == "ai" else "human",
             content=comment.content,
+            author_name=comment.author.nickname,
         )
         for comment in reversed(comments)
     )
@@ -488,6 +610,7 @@ def _reply_thread_turns(
             speaker="ai" if comment.source == "ai" else "human",
             content=comment.content,
             is_target=comment.id == target_comment_id,
+            author_name=comment.author.nickname,
         )
         for comment in chain
     )
@@ -575,7 +698,7 @@ def _prepare_generation(
                 now=now,
             )
         try:
-            persona_prompt = get_persona_prompt(profile.persona_key)
+            persona_prompt = get_persona_prompt_for_profile(persona, profile)
         except KeyError:
             return _cancel_loaded_job(
                 db,
@@ -617,6 +740,8 @@ def _prepare_generation(
                 total_image_count=total_image_count,
                 attached_image_count=len(images),
                 max_length=MAX_GENERATED_COMMENT_LENGTH,
+                engagement_direction=job.content_brief,
+                audience_role=job.audience_role,
             )
         elif claimed.job_type == "reply":
             if claimed.target_comment_id is None:
@@ -695,6 +820,330 @@ def _prepare_generation(
         )
 
 
+def _prepare_plan(
+    claimed: ClaimedPlan,
+    session_factory: SessionFactory,
+    *,
+    provider: AsyncModelProvider,
+    now: int,
+) -> tuple[PlanWork | None, str | None]:
+    with session_factory() as db:
+        plan = db.get(AiPostEngagementPlan, claimed.id)
+        if plan is None or plan.status != "running":
+            return None, "missing"
+        post = db.scalar(
+            select(Post)
+            .options(
+                selectinload(Post.images),
+                joinedload(Post.author),
+            )
+            .where(Post.id == claimed.post_id)
+        )
+        owner = db.get(User, claimed.owner_user_id)
+        if (
+            post is None
+            or post.author_id != claimed.owner_user_id
+            or owner is None
+            or owner.account_type != "human"
+            or not owner.ai_enabled
+        ):
+            plan.status = "cancelled"
+            plan.last_error = "target_or_owner_unavailable"
+            plan.finished_at = now
+            db.commit()
+            return None, "cancelled"
+
+        post_text = post.content or ""
+        total_image_count = len(post.images)
+        vision_available = bool(getattr(provider, "supports_vision", False))
+        images = (
+            _load_vision_images(post.images)
+            if vision_available and total_image_count > 0
+            else ()
+        )
+        guardrails = evaluate_post_guardrails(
+            post,
+            vision_enabled=bool(images),
+        )
+        fallback_rng = random.Random(claimed.id * 1009 + now)
+
+        if not guardrails.allow_comments:
+            return (
+                PlanWork(
+                    plan=claimed,
+                    guardrails=guardrails,
+                    prompt=None,
+                    images=(),
+                    deterministic_draft=fallback_engagement_plan(
+                        guardrails,
+                        rng=fallback_rng,
+                        include_comment=False,
+                    ),
+                    diagnostic=(
+                        "vision_input_unavailable"
+                        if vision_available
+                        else "vision_model_not_configured"
+                    ),
+                ),
+                None,
+            )
+
+        prompt = build_plan_prompt(
+            post_text,
+            guardrails=guardrails,
+            total_image_count=total_image_count,
+            attached_image_count=len(images),
+        )
+        if prompt.requires_crisis_response:
+            crisis_comment = CommentDirection(
+                audience_role="insider",
+                length="short",
+                topic="情绪支持",
+                direction=(
+                    "先温和接住对方此刻的难受，建议马上联系身边可信的人陪伴，"
+                    "并拨打当地紧急求助电话；不诊断、不承诺保密、不提供伤害方法。"
+                ),
+            )
+            return (
+                PlanWork(
+                    plan=claimed,
+                    guardrails=guardrails,
+                    prompt=None,
+                    images=(),
+                    deterministic_draft=EngagementPlanDraft(
+                        like_count=min(3, guardrails.max_likes),
+                        comments=(crisis_comment,),
+                        topic_tags=("情绪支持",),
+                        summary="crisis_support",
+                    ),
+                ),
+                None,
+            )
+        if prompt.sensitive_content:
+            return (
+                PlanWork(
+                    plan=claimed,
+                    guardrails=guardrails,
+                    prompt=None,
+                    images=(),
+                    deterministic_draft=EngagementPlanDraft(
+                        like_count=0,
+                        comments=(),
+                        summary="sensitive_content_skipped",
+                    ),
+                    diagnostic="sensitive_content",
+                ),
+                None,
+            )
+
+        if isinstance(provider, LlmProvider):
+            model_ready = (
+                provider.config.vision_enabled
+                if images
+                else provider.config.text_enabled
+            )
+            if not model_ready:
+                return (
+                    PlanWork(
+                        plan=claimed,
+                        guardrails=guardrails,
+                        prompt=None,
+                        images=(),
+                        deterministic_draft=fallback_engagement_plan(
+                            guardrails,
+                            rng=fallback_rng,
+                            include_comment=False,
+                        ),
+                        diagnostic="model_not_configured",
+                    ),
+                    None,
+                )
+
+        return (
+            PlanWork(
+                plan=claimed,
+                guardrails=guardrails,
+                prompt=prompt,
+                images=images,
+            ),
+            None,
+        )
+
+
+def _finalize_plan(
+    work: PlanWork,
+    draft: EngagementPlanDraft,
+    session_factory: SessionFactory,
+    *,
+    diagnostic: str | None,
+    now: int,
+) -> str:
+    try:
+        with session_factory() as db:
+            plan = db.get(AiPostEngagementPlan, work.plan.id)
+            if plan is None or plan.status != "running":
+                return "missing"
+            post = db.get(Post, work.plan.post_id)
+            owner = db.get(User, work.plan.owner_user_id)
+            if (
+                post is None
+                or post.author_id != work.plan.owner_user_id
+                or owner is None
+                or owner.account_type != "human"
+                or not owner.ai_enabled
+            ):
+                plan.status = "cancelled"
+                plan.last_error = "target_or_owner_unavailable"
+                plan.finished_at = now
+                db.commit()
+                return "cancelled"
+
+            materialize_engagement_plan(
+                db,
+                plan=plan,
+                draft=draft,
+                post=post,
+                owner=owner,
+                now=now,
+                rng=random.Random(plan.id * 7919 + now),
+            )
+            plan.status = "done"
+            plan.last_error = diagnostic[:255] if diagnostic else None
+            plan.finished_at = now
+            db.commit()
+            return "done"
+    except Exception as error:
+        logger.warning(
+            "AI plan %s materialization failed (%s)",
+            work.plan.id,
+            type(error).__name__,
+        )
+        _set_plan_terminal(
+            session_factory,
+            work.plan.id,
+            "failed",
+            error="materialization_failed",
+            now=now,
+        )
+        return "failed"
+
+
+async def _process_plan(
+    claimed: ClaimedPlan,
+    session_factory: SessionFactory,
+    *,
+    provider: AsyncModelProvider,
+    now: int,
+) -> str:
+    work, terminal_status = _prepare_plan(
+        claimed,
+        session_factory,
+        provider=provider,
+        now=now,
+    )
+    if terminal_status is not None:
+        return terminal_status
+    assert work is not None
+
+    if work.deterministic_draft is not None:
+        return _finalize_plan(
+            work,
+            work.deterministic_draft,
+            session_factory,
+            diagnostic=work.diagnostic,
+            now=now,
+        )
+    assert work.prompt is not None
+
+    limit_error = _reserve_model_call(
+        session_factory,
+        owner_user_id=claimed.owner_user_id,
+        post_id=claimed.post_id,
+        now=now,
+    )
+    if limit_error is not None:
+        return _finalize_plan(
+            work,
+            fallback_engagement_plan(
+                work.guardrails,
+                rng=random.Random(claimed.id * 3571 + now),
+                include_comment=False,
+            ),
+            session_factory,
+            diagnostic=limit_error,
+            now=now,
+        )
+
+    try:
+        raw_text = await provider.generate(
+            work.prompt.system_prompt,
+            work.prompt.user_prompt,
+            images=work.images,
+        )
+    except LlmError as error:
+        diagnostic = error.code
+        raw_text = ""
+    except asyncio.CancelledError:
+        raise
+    except Exception as error:
+        logger.warning(
+            "AI plan %s provider failure (%s)",
+            claimed.id,
+            type(error).__name__,
+        )
+        diagnostic = "provider_error"
+        raw_text = ""
+    else:
+        diagnostic = None
+
+    if diagnostic is not None:
+        return _finalize_plan(
+            work,
+            fallback_engagement_plan(
+                work.guardrails,
+                rng=random.Random(claimed.id * 3571 + now),
+                include_comment=False,
+            ),
+            session_factory,
+            diagnostic=diagnostic,
+            now=now,
+        )
+
+    try:
+        draft = parse_engagement_plan(raw_text, work.guardrails)
+    except PlanParseError as error:
+        return _finalize_plan(
+            work,
+            fallback_engagement_plan(
+                work.guardrails,
+                rng=random.Random(claimed.id * 3571 + now),
+                include_comment=False,
+            ),
+            session_factory,
+            diagnostic=f"plan_rejected:{error}",
+            now=now,
+        )
+
+    return _finalize_plan(
+        work,
+        draft,
+        session_factory,
+        diagnostic=None,
+        now=now,
+    )
+
+
+def _content_signature(text: str) -> str:
+    normalized = unicodedata.normalize("NFKC", text or "").casefold()
+    return re.sub(r"[\W_]+", "", normalized)
+
+
+def _comment_dedupe_signature(text: str) -> str:
+    return _content_signature(text) or unicodedata.normalize(
+        "NFKC", text or ""
+    ).strip()
+
+
 def _save_generated_comment(
     work: GenerationWork,
     content: str,
@@ -741,6 +1190,28 @@ def _save_generated_comment(
                 db.commit()
                 return "cancelled"
             parent_id = target.id
+
+        signature = _comment_dedupe_signature(content)
+        if signature:
+            existing_contents = db.scalars(
+                select(Comment.content).where(Comment.post_id == post.id)
+            ).all()
+            repeated_unknown_reference = (
+                _UNKNOWN_WORK_NAME_RE.search(content) is not None
+                and any(
+                    _UNKNOWN_WORK_NAME_RE.search(existing) is not None
+                    for existing in existing_contents
+                )
+            )
+            if repeated_unknown_reference or any(
+                _comment_dedupe_signature(existing) == signature
+                for existing in existing_contents
+            ):
+                job.status = "failed"
+                job.last_error = "duplicate_comment"
+                job.finished_at = now
+                db.commit()
+                return "failed"
 
         comment = Comment(
             post_id=post.id,
@@ -935,6 +1406,41 @@ async def run_due_jobs_once(
     result = SchedulerRunResult()
     try:
         for _ in range(max(0, limit)):
+            claimed_plan = _claim_next_due_plan(session_factory, now=timestamp)
+            if claimed_plan is not None:
+                result.plans += 1
+                try:
+                    plan_status = await _process_plan(
+                        claimed_plan,
+                        session_factory,
+                        provider=active_provider,
+                        now=timestamp,
+                    )
+                except asyncio.CancelledError:
+                    _requeue_interrupted_plan(
+                        session_factory,
+                        claimed_plan.id,
+                        now=current_time_ms(),
+                    )
+                    raise
+                except Exception as error:
+                    logger.warning(
+                        "AI plan %s failed safely (%s)",
+                        claimed_plan.id,
+                        type(error).__name__,
+                    )
+                    _set_plan_terminal(
+                        session_factory,
+                        claimed_plan.id,
+                        "failed",
+                        error="internal_error",
+                        now=current_time_ms(),
+                    )
+                    plan_status = "failed"
+                if plan_status == "failed":
+                    result.plan_failures += 1
+                continue
+
             claimed = _claim_next_due_job(session_factory, now=timestamp)
             if claimed is None:
                 break

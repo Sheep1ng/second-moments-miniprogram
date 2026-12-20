@@ -36,12 +36,6 @@ class User(Base):
             "account_type IN ('human', 'ai')",
             name="ck_users_account_type",
         ),
-        Index(
-            "uq_users_ai_nickname_normalized",
-            "nickname_normalized",
-            unique=True,
-            sqlite_where=text("account_type = 'ai'"),
-        ),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
@@ -440,6 +434,8 @@ class AiEngagementJob(Base):
         default=0,
         server_default=text("0"),
     )
+    content_brief: Mapped[str | None] = mapped_column(Text, nullable=True)
+    audience_role: Mapped[str | None] = mapped_column(String(16), nullable=True)
     last_error: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[int] = mapped_column(BigInteger, nullable=False, default=now_ms)
     finished_at: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
@@ -456,6 +452,78 @@ class AiEngagementJob(Base):
     target_comment: Mapped[Comment | None] = relationship(
         back_populates="targeted_ai_jobs"
     )
+
+
+class AiPostEngagementPlan(Base):
+    """Model-planned engagement outline created before concrete jobs."""
+
+    __tablename__ = "ai_post_engagement_plans"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('pending', 'running', 'done', 'failed', 'cancelled')",
+            name="ck_ai_post_engagement_plans_status",
+        ),
+        CheckConstraint(
+            "attempts >= 0",
+            name="ck_ai_post_engagement_plans_attempts",
+        ),
+        UniqueConstraint("post_id", name="uq_ai_post_engagement_plans_post"),
+        Index(
+            "ix_ai_post_engagement_plans_status_run_after",
+            "status",
+            "run_after",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    post_id: Mapped[int] = mapped_column(
+        ForeignKey("posts.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    owner_user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    status: Mapped[str] = mapped_column(
+        String(16),
+        nullable=False,
+        default="pending",
+        server_default=text("'pending'"),
+    )
+    run_after: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    attempts: Mapped[int] = mapped_column(
+        Integer,
+        nullable=False,
+        default=0,
+        server_default=text("0"),
+    )
+    like_count: Mapped[int] = mapped_column(
+        Integer,
+        nullable=False,
+        default=0,
+        server_default=text("0"),
+    )
+    comment_count: Mapped[int] = mapped_column(
+        Integer,
+        nullable=False,
+        default=0,
+        server_default=text("0"),
+    )
+    topic_tags_json: Mapped[list[str]] = mapped_column(
+        JSON,
+        nullable=False,
+        default=list,
+    )
+    comment_directions_json: Mapped[list[dict[str, str]]] = mapped_column(
+        JSON,
+        nullable=False,
+        default=list,
+    )
+    summary: Mapped[str | None] = mapped_column(Text, nullable=True)
+    last_error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[int] = mapped_column(BigInteger, nullable=False, default=now_ms)
+    finished_at: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
 
 
 class AiModelUsage(Base):

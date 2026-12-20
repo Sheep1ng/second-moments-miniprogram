@@ -3,6 +3,7 @@ from __future__ import annotations
 import base64
 import json
 import unittest
+from unittest.mock import patch
 
 import httpx
 
@@ -60,11 +61,13 @@ class ProviderTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(payload["model"], "text-model")
         self.assertEqual(payload["messages"][0]["role"], "system")
         self.assertEqual(payload["messages"][1]["content"], "user")
-        self.assertEqual(payload["max_tokens"], 220)
+        self.assertEqual(payload["max_tokens"], 700)
+        self.assertEqual(payload["temperature"], 0.9)
         self.assertNotIn("thinking", payload)
+        self.assertNotIn("reasoning_effort", payload)
         self.assertNotIn("test-secret-key", json.dumps(payload))
 
-    async def test_official_deepseek_disables_thinking_for_short_comments(self) -> None:
+    async def test_deepseek_enables_thinking_and_max_reasoning(self) -> None:
         captured: list[httpx.Request] = []
 
         def handler(request: httpx.Request) -> httpx.Response:
@@ -93,9 +96,29 @@ class ProviderTests(unittest.IsolatedAsyncioTestCase):
         )
         payload = json.loads(captured[0].content)
         self.assertEqual(payload["model"], "deepseek-flash")
-        self.assertEqual(payload["thinking"], {"type": "disabled"})
-        self.assertEqual(payload["temperature"], 0.8)
-        self.assertEqual(payload["max_tokens"], 320)
+        self.assertEqual(payload["thinking"], {"type": "enabled"})
+        self.assertEqual(payload["reasoning_effort"], "max")
+        self.assertEqual(payload["temperature"], 0.9)
+        self.assertEqual(payload["max_tokens"], 4096)
+
+    async def test_llm_config_uses_longer_default_timeout_for_thinking(self) -> None:
+        with patch.dict(
+            "os.environ",
+            {
+                "LLM_BASE_URL": "",
+                "LLM_API_KEY": "",
+                "LLM_MODEL": "",
+                "LLM_VISION_MODEL": "",
+                "LLM_TIMEOUT_SECONDS": "",
+                "LLM_THINKING_ENABLED": "",
+                "LLM_REASONING_EFFORT": "",
+            },
+            clear=False,
+        ):
+            config = LlmConfig.from_env()
+        self.assertEqual(config.timeout_seconds, 90.0)
+        self.assertTrue(config.thinking_enabled)
+        self.assertEqual(config.reasoning_effort, "max")
 
     async def test_retries_429_and_5xx_with_finite_attempts(self) -> None:
         attempts = 0

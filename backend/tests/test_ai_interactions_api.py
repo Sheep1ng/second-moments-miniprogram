@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import json
 import os
+import re
 import unittest
 from unittest.mock import patch
 
@@ -16,6 +18,7 @@ from backend.app.database import Base, get_db
 from backend.app.models import (
     AiEngagementJob,
     AiPersonaProfile,
+    AiPostEngagementPlan,
     Comment,
     Notification,
     Post,
@@ -36,9 +39,50 @@ class StaticProvider:
     def __init__(self) -> None:
         self.calls = 0
 
-    async def generate(self, *_args: object, **_kwargs: object) -> str:
+    async def generate(
+        self,
+        system_prompt: str,
+        user_prompt: str,
+        **_kwargs: object,
+    ) -> str:
         self.calls += 1
-        return "听见了，慢慢来就好。"
+        if "互动策划" in system_prompt:
+            limits_match = re.search(r'"limits":(\{[^}]+\})', user_prompt)
+            limits = json.loads(limits_match.group(1)) if limits_match else {}
+            max_likes = int(limits.get("max_likes", 1))
+            max_comments = int(limits.get("max_comments", 0))
+            allow_comments = bool(limits.get("allow_comments", False))
+            comments: list[dict[str, str]] = []
+            if allow_comments and max_comments > 0:
+                comments.append(
+                    {
+                        "audience_role": "insider",
+                        "length": "short",
+                        "topic": "摄影",
+                        "direction": "喜欢摄影的圈内人，注意到晚霞的色调，简短说一句观察。",
+                    }
+                )
+            if allow_comments and max_comments > 1:
+                comments.append(
+                    {
+                        "audience_role": "passerby",
+                        "length": "tiny",
+                        "topic": "日常",
+                        "direction": "极简路人，只回一句“不知道啊”，不硬找话题。",
+                    }
+                )
+            return json.dumps(
+                {
+                    "summary": "有一条具体的日常记录，适度互动",
+                    "topic_tags": ["摄影", "晚霞"],
+                    "like_count": min(max_likes, 6),
+                    "comments": comments[:max_comments],
+                },
+                ensure_ascii=False,
+            )
+        match = re.search(r"虚拟伙伴「([^」]+)」", system_prompt)
+        nickname = match.group(1) if match is not None else "伙伴"
+        return f"听见了，{nickname}觉得慢慢来就好。"
 
 
 class AiInteractionApiTests(unittest.IsolatedAsyncioTestCase):
@@ -399,6 +443,113 @@ class AiInteractionApiTests(unittest.IsolatedAsyncioTestCase):
             ).status_code,
             404,
         )
+
+    async def test_new_post_generates_random_residents_and_planned_counts(self) -> None:
+        response = self.client.post(
+            "/api/me/posts",
+            headers=self.owner_headers,
+            json={
+                "content": (
+                    "今天下班路上看见了一场很慢的晚霞，云是橘粉色的，风也刚好，"
+                    "站在天桥上看了十分钟，突然觉得这一周也没那么难熬。"
+                    "拍了几张照片，虽然手机没拍出肉眼的一半好看，还是想记一下这个瞬间。"
+                ),
+                "images": [],
+            },
+        )
+        self.assertEqual(response.status_code, 201)
+        post_id = response.json()["id"]
+
+        with self.Session() as db:
+            plan = db.scalar(
+                select(AiPostEngagementPlan).where(
+                    AiPostEngagementPlan.post_id == post_id
+                )
+            )
+            self.assertIsNotNone(plan)
+            self.assertEqual(plan.status, "pending")
+            self.assertEqual(
+                db.scalar(
+                    select(func.count(AiEngagementJob.id)).where(
+                        AiEngagementJob.post_id == post_id
+                    )
+                ),
+                0,
+            )
+            plan.run_after = now_ms()
+            db.commit()
+            plan_id = plan.id
+
+        provider = StaticProvider()
+        plan_result = await run_due_jobs_once(
+            session_factory=self.Session,
+            provider=provider,
+            now=now_ms() + 1000,
+            limit=5,
+        )
+        self.assertEqual(plan_result.plans, 1)
+        self.assertEqual(plan_result.plan_failures, 0)
+
+        with self.Session() as db:
+            plan = db.get(AiPostEngagementPlan, plan_id)
+            self.assertEqual(plan.status, "done")
+            jobs = db.scalars(
+                select(AiEngagementJob).where(AiEngagementJob.post_id == post_id)
+            ).all()
+            like_jobs = [job for job in jobs if job.job_type == "like"]
+            comment_jobs = [job for job in jobs if job.job_type == "comment"]
+            self.assertEqual(len(like_jobs), 6)
+            self.assertEqual(len(comment_jobs), 2)
+            self.assertEqual(plan.like_count, 6)
+            self.assertEqual(plan.comment_count, 2)
+            self.assertEqual(
+                {item["audience_role"] for item in plan.comment_directions_json},
+                {"insider", "passerby"},
+            )
+            self.assertFalse(
+                {job.persona_user_id for job in like_jobs}
+                & {job.persona_user_id for job in comment_jobs}
+            )
+            generated = db.scalars(
+                select(AiPersonaProfile).where(
+                    AiPersonaProfile.persona_key.like("gen-%")
+                )
+            ).all()
+            self.assertEqual(len(generated), len(jobs))
+            self.assertEqual(
+                len({profile.user.nickname for profile in generated}),
+                len(generated),
+            )
+            self.assertTrue(
+                all(
+                    re.search(r"\d", profile.user.nickname) is None
+                    for profile in generated
+                )
+            )
+            expected_likes = len(like_jobs)
+            expected_comments = len(comment_jobs)
+            for job in jobs:
+                job.run_after = now_ms()
+            db.commit()
+
+        result = await run_due_jobs_once(
+            session_factory=self.Session,
+            provider=provider,
+            now=now_ms() + 1000,
+            limit=60,
+        )
+        self.assertEqual(result.failed, 0)
+        self.assertEqual(result.done, expected_likes + expected_comments)
+
+        detail = self.client.get(
+            f"/api/me/posts/{post_id}",
+            headers=self.owner_headers,
+        ).json()
+        self.assertEqual(detail["likeCount"], expected_likes)
+        self.assertEqual(detail["aiLikeCount"], expected_likes)
+        self.assertEqual(detail["commentCount"], expected_comments)
+        self.assertEqual(detail["aiCommentCount"], expected_comments)
+        self.assertEqual(len({like["id"] for like in detail["likes"]}), expected_likes)
 
     async def test_timeline_returns_all_comments_and_replies_in_batch(self) -> None:
         with self.Session() as db:

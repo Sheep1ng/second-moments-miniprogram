@@ -18,8 +18,11 @@ BACKEND_DIR = Path(__file__).resolve().parents[2]
 PROJECT_DIR = BACKEND_DIR.parent
 MAX_PROVIDER_IMAGES = 3
 MAX_PROVIDER_IMAGE_BYTES = 2 * 1024 * 1024
-STANDARD_MAX_TOKENS = 220
-DEEPSEEK_NON_THINKING_MAX_TOKENS = 320
+STANDARD_MAX_TOKENS = 700
+DEEPSEEK_THINKING_MAX_TOKENS = 4096
+DEEPSEEK_REASONING_EFFORT = "max"
+DEFAULT_TIMEOUT_SECONDS = 90.0
+STANDARD_TEMPERATURE = 0.9
 SUPPORTED_IMAGE_TYPES = frozenset(
     {"image/jpeg", "image/png", "image/webp", "image/gif"}
 )
@@ -42,13 +45,26 @@ def _positive_float(raw: str | None, default: float) -> float:
     return value
 
 
+def _env_bool(raw: str | None, default: bool) -> bool:
+    if raw is None or not raw.strip():
+        return default
+    return raw.strip().casefold() not in {"0", "false", "off", "no"}
+
+
+def _reasoning_effort(raw: str | None) -> str:
+    value = (raw or "").strip().casefold()
+    return value if value in {"low", "medium", "high", "max"} else "max"
+
+
 @dataclass(frozen=True, slots=True)
 class LlmConfig:
     base_url: str = ""
     api_key: str = field(default="", repr=False)
     model: str = ""
     vision_model: str = ""
-    timeout_seconds: float = 20.0
+    timeout_seconds: float = DEFAULT_TIMEOUT_SECONDS
+    thinking_enabled: bool = True
+    reasoning_effort: str = DEEPSEEK_REASONING_EFFORT
 
     @classmethod
     def from_env(cls) -> "LlmConfig":
@@ -60,7 +76,14 @@ class LlmConfig:
             vision_model=os.getenv("LLM_VISION_MODEL", "").strip(),
             timeout_seconds=_positive_float(
                 os.getenv("LLM_TIMEOUT_SECONDS"),
-                20.0,
+                DEFAULT_TIMEOUT_SECONDS,
+            ),
+            thinking_enabled=_env_bool(
+                os.getenv("LLM_THINKING_ENABLED"),
+                True,
+            ),
+            reasoning_effort=_reasoning_effort(
+                os.getenv("LLM_REASONING_EFFORT"),
             ),
         )
 
@@ -121,15 +144,9 @@ def _build_endpoint(base_url: str) -> str:
     return f"{cleaned}/chat/completions"
 
 
-def _uses_deepseek_non_thinking_mode(base_url: str, model: str) -> bool:
-    """DeepSeek enables high-effort thinking by default; short comments do not need it."""
-    parsed = urlsplit(base_url.strip())
-    hostname = (parsed.hostname or "").rstrip(".").casefold()
-    return (
-        parsed.scheme == "https"
-        and hostname == "api.deepseek.com"
-        and model.strip().casefold().startswith("deepseek-")
-    )
+def _uses_deepseek_thinking_mode(model: str) -> bool:
+    """Enable max-effort thinking for DeepSeek models to improve nuance."""
+    return "deepseek" in model.strip().casefold()
 
 
 def _parse_retry_after(value: str | None) -> float | None:
@@ -251,13 +268,17 @@ class LlmProvider:
                 {"role": "system", "content": system_prompt},
                 {"role": "user", "content": user_content},
             ],
-            "temperature": 0.8,
+            "temperature": STANDARD_TEMPERATURE,
             "max_tokens": STANDARD_MAX_TOKENS,
             "stream": False,
         }
-        if _uses_deepseek_non_thinking_mode(self.config.base_url, model):
-            payload["thinking"] = {"type": "disabled"}
-            payload["max_tokens"] = DEEPSEEK_NON_THINKING_MAX_TOKENS
+        if _uses_deepseek_thinking_mode(model):
+            if self.config.thinking_enabled:
+                payload["thinking"] = {"type": "enabled"}
+                payload["reasoning_effort"] = self.config.reasoning_effort
+                payload["max_tokens"] = DEEPSEEK_THINKING_MAX_TOKENS
+            else:
+                payload["thinking"] = {"type": "disabled"}
         return payload
 
     @staticmethod

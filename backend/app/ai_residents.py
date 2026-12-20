@@ -1,12 +1,19 @@
 from __future__ import annotations
 
-import unicodedata
+import random
 from dataclasses import dataclass
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session as OrmSession
 
-from .ai.personas import get_persona_system_prompt
+from .ai.personas import (
+    AudienceRole,
+    LengthMode,
+    generate_random_persona,
+    get_persona_system_prompt,
+    load_persona_nickname_pool,
+    normalize_persona_nickname,
+)
 from .models import DEFAULT_AVATAR_URL, AiPersonaProfile, User
 
 
@@ -116,7 +123,7 @@ AI_RESIDENT_SEEDS: tuple[AiResidentSeed, ...] = (
 
 
 def _normalize_nickname(nickname: str) -> str:
-    return unicodedata.normalize("NFKC", nickname).strip().casefold()
+    return normalize_persona_nickname(nickname)
 
 
 def _build_profile(
@@ -157,6 +164,20 @@ def seed_ai_residents(db: OrmSession) -> None:
                 raise RuntimeError(
                     f"Persona {seed.persona_key!r} is linked to a non-AI user"
                 )
+            existing_profile.bio = seed.bio
+            existing_profile.personality = seed.personality
+            existing_profile.interests_json = list(seed.interests)
+            existing_profile.tone = seed.tone
+            existing_profile.system_prompt = seed.system_prompt
+            existing_profile.active_hours_json = [
+                {"start": start, "end": end}
+                for start, end in seed.active_hours
+            ]
+            existing_profile.like_probability = seed.like_probability
+            existing_profile.comment_probability = seed.comment_probability
+            existing_profile.min_delay_seconds = seed.min_delay_seconds
+            existing_profile.max_delay_seconds = seed.max_delay_seconds
+            existing_profile.enabled = seed.enabled
             continue
 
         placeholder_phone = f"ai:{seed.persona_key}"
@@ -189,3 +210,106 @@ def seed_ai_residents(db: OrmSession) -> None:
         db.add(_build_profile(user, seed))
 
     db.flush()
+    normalize_generated_ai_nicknames(db)
+
+
+def normalize_generated_ai_nicknames(db: OrmSession) -> None:
+    """Replace legacy template-generated names with Bilibili nickname pool names."""
+
+    profiles = db.scalars(
+        select(AiPersonaProfile)
+        .join(AiPersonaProfile.user)
+        .where(User.account_type == "ai")
+    ).all()
+    pool_normalized = {
+        normalize_persona_nickname(name)
+        for name in load_persona_nickname_pool()
+    }
+    used_normalized: set[str] = set()
+    rng = random.Random()
+    for profile in profiles:
+        user = profile.user
+        if not profile.persona_key.startswith("gen-"):
+            continue
+        if normalize_persona_nickname(user.nickname) in pool_normalized:
+            continue
+        old_nickname = user.nickname
+        try:
+            replacement = generate_random_persona(
+                rng,
+                used_nicknames=used_normalized,
+            )
+        except RuntimeError:
+            used_normalized.clear()
+            replacement = generate_random_persona(
+                rng,
+                used_nicknames=used_normalized,
+            )
+        user.nickname = replacement.nickname
+        user.nickname_normalized = normalize_persona_nickname(
+            replacement.nickname
+        )
+        profile.system_prompt = profile.system_prompt.replace(
+            f"「{old_nickname}」",
+            f"「{replacement.nickname}」",
+        )
+    db.flush()
+
+
+def create_generated_resident(
+    db: OrmSession,
+    rng: random.Random,
+    *,
+    used_nicknames: set[str] | None = None,
+    length_mode: LengthMode | None = None,
+    audience_role: AudienceRole | None = None,
+    topic_interests: tuple[str, ...] = (),
+) -> AiPersonaProfile:
+    """Generate and persist one entirely new virtual partner for an engagement."""
+
+    normalized_used = used_nicknames if used_nicknames is not None else set()
+    generated = generate_random_persona(
+        rng,
+        used_nicknames=normalized_used,
+        length_mode=length_mode,
+        audience_role=audience_role,
+        topic_interests=topic_interests,
+    )
+
+    user = User(
+        phone=f"ai:{generated.persona_key}",
+        nickname=generated.nickname,
+        nickname_normalized=normalize_persona_nickname(generated.nickname),
+        avatar_url=DEFAULT_AVATAR_URL,
+        account_type="ai",
+        ai_enabled=True,
+    )
+    db.add(user)
+    db.flush()
+    profile = AiPersonaProfile(
+        user=user,
+        persona_key=generated.persona_key,
+        bio=generated.bio,
+        personality=generated.personality,
+        interests_json=list(generated.interests),
+        tone=generated.tone,
+        system_prompt=generated.system_prompt,
+        active_hours_json=[{"start": "00:00", "end": "23:59"}],
+        like_probability=generated.like_probability,
+        comment_probability=generated.comment_probability,
+        min_delay_seconds=0,
+        max_delay_seconds=86_400,
+        enabled=True,
+    )
+    db.add(profile)
+    db.flush()
+    return profile
+
+
+__all__ = [
+    "AI_RESIDENT_SEEDS",
+    "AiResidentSeed",
+    "create_generated_resident",
+    "normalize_generated_ai_nicknames",
+    "seed_ai_residents",
+]
